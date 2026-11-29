@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, dateTime, DELIVERY_STATUS, ORDER_STATUS, Pager, PRODUCT_STATUS, Table, usePage, won } from './common.jsx';
+import { api, dateTime, DELIVERY_STATUS, ORDER_STATUS, Pager, PRODUCT_STATUS, SETTLEMENT_STATUS, Table, usePage, won } from './common.jsx';
 
 export function SellerProducts({ token, run, fail, notify }) {
   const list = usePage('/api/seller/products', { token, fail });
@@ -165,7 +165,7 @@ export function Settlements({ token, fail }) {
   return (
     <section>
       <h2>정산내역</h2>
-      <Table head={['날짜', '매출', '환불', '수수료', '정산액']} rows={rows} empty="정산 내역이 없습니다.">
+      <Table head={['날짜', '매출', '환불', '수수료', '정산액', '상태']} rows={rows} empty="정산 내역이 없습니다.">
         {(s) => (
           <tr key={s.id}>
             <td>{s.settleDate}</td>
@@ -173,6 +173,7 @@ export function Settlements({ token, fail }) {
             <td className="num">{won(s.refundAmount)}</td>
             <td className="num">{won(s.feeAmount)}</td>
             <td className="num">{won(s.netAmount)}</td>
+            <td>{SETTLEMENT_STATUS[s.status] ?? s.status}</td>
           </tr>
         )}
       </Table>

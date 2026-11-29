@@ -13,6 +13,7 @@ export const ORDER_STATUS = {
   REFUNDED: '환불완료',
 };
 export const PRODUCT_STATUS = { ON_SALE: '판매중', SOLD_OUT: '품절' };
+export const SETTLEMENT_STATUS = { PENDING: '확정 대기', APPROVED: '확정', PAID: '지급완료' };
 export const DELIVERY_STATUS = { READY: '배송준비', SHIPPED: '배송중', DELIVERED: '수령완료' };
 
 export async function api(path, { method = 'GET', body, token } = {}) {

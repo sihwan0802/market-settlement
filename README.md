@@ -96,7 +96,8 @@ erDiagram
 | 배송 | 발송 `POST /api/seller/orders/items/{itemId}/ship`, 수령확인 `POST /api/orders/{id}/items/{itemId}/receive` (발송한 항목은 바로 환불할 수 없다) |
 | 결제·환불 | `POST /api/orders/{orderId}/payments`, `POST /api/orders/{orderId}/refunds`, PortOne 웹훅 `POST /api/webhooks/portone` |
 | 정산 (판매자 본인) | `GET /api/seller/settlements` |
-| 정산 (관리자) | `POST /api/admin/settlements`, `POST /api/admin/settlements/daily`, `GET /api/admin/settlements/missing`, `GET /api/admin/settlements/inconsistent` |
+| 정산 (관리자) | `POST /api/admin/settlements`, `POST /api/admin/settlements/daily`, `GET /api/admin/settlements/missing`, `GET /api/admin/settlements/inconsistent`, 목록 `GET /api/admin/settlements`, 원천 내역 `GET /{id}/items`, 확정 `POST /{id}/approve` |
+| 주문·환불 (관리자) | `GET /api/admin/orders`, `GET /api/admin/refunds` |
 
 ## 실행 방법
 필요한 것: Docker (앱 실행은 JDK 없이 가능), 테스트는 JDK 21과 Docker.

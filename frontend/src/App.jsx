@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Admin, Login, MyPage } from './Account.jsx';
+import { Login, MyPage } from './Account.jsx';
+import { AdminOrders, AdminRefunds, AdminSettlements } from './Admin.jsx';
 import { api } from './common.jsx';
 import { SellerProducts, SellerSales, Settlements } from './Seller.jsx';
 import { Cart, Orders, ProductDetail, Products } from './Shop.jsx';
@@ -8,7 +9,7 @@ import { Cart, Orders, ProductDetail, Products } from './Shop.jsx';
 const MENU = {
   BUYER: [['', '전체 상품'], ['orders', '주문내역']],
   SELLER: [['', '전체 상품'], ['seller-products', '상품관리'], ['sales', '판매내역'], ['settlements', '정산내역']],
-  ADMIN: [['', '전체 상품'], ['admin', '정산 관리']],
+  ADMIN: [['', '전체 상품'], ['admin', '정산 관리'], ['admin-orders', '주문'], ['admin-refunds', '환불']],
 };
 
 function parseHash() {
@@ -100,7 +101,9 @@ export default function App() {
     'seller-products': <SellerProducts {...shared} />,
     sales: <SellerSales {...shared} />,
     settlements: <Settlements {...shared} />,
-    admin: <Admin {...shared} />,
+    admin: <AdminSettlements {...shared} />,
+    'admin-orders': <AdminOrders key={param} orderId={param} {...shared} />,
+    'admin-refunds': <AdminRefunds {...shared} />,
     mypage: <MyPage {...shared} />,
   }[current];
 

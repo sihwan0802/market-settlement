@@ -1,5 +1,6 @@
 package com.sihwan.market.settlement;
 
+import org.springframework.http.HttpStatus;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.math.BigDecimal;
@@ -129,5 +130,32 @@ public class SettlementService {
         sales.forEach(l -> mapper.insertItem(id, "SALE", l.id(), l.amount()));
         refunds.forEach(l -> mapper.insertItem(id, "REFUND", l.id(), -l.amount()));
         return true;
+    }
+
+    public List<AdminSettlementView> findAll(int page, int size) {
+        int safeSize = Math.min(Math.max(size, 1), 100);
+        return mapper.findAll(safeSize, Math.max(page, 0) * safeSize);
+    }
+
+    public List<SettlementSource> findSources(long id) {
+        requireExists(id);
+        return mapper.findSources(id);
+    }
+
+    /** 원천과 금액이 맞는 정산만 확정한다. 확정한 사람과 시각을 남긴다. */
+    public void approve(long id, long adminId) {
+        requireExists(id);
+        if (findInconsistent().contains(id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "원천 금액과 맞지 않아 확정할 수 없습니다");
+        }
+        if (mapper.approve(id, adminId) == 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 확정된 정산입니다");
+        }
+    }
+
+    private void requireExists(long id) {
+        if (mapper.findStatus(id) == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "정산이 없습니다");
+        }
     }
 }

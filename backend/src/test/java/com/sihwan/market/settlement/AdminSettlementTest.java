@@ -75,6 +75,37 @@ class AdminSettlementTest {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void admin_approves_only_consistent_pending_settlements_once() throws Exception {
+        String admin = login("ADMIN");
+        String email = seller();
+        // 원천 없이 금액만 있는 정산(불일치)과 0원 정산(일치)
+        String insert = "INSERT INTO settlement (seller_id, settle_date, gross_sales, refund_amount, fee_rate, fee_amount, net_amount) "
+                + "SELECT se.id, ?::date, ?, 0, 0, 0, ? FROM seller se JOIN member m ON m.id = se.member_id "
+                + "WHERE m.email = ? RETURNING id";
+        long wrong = jdbc.queryForObject(insert, Long.class, "2017-01-01", 1000, 1000, email);
+        long fine = jdbc.queryForObject(insert, Long.class, "2017-01-02", 0, 0, email);
+
+        mvc.perform(post("/api/admin/settlements/" + fine + "/approve").header("Authorization", login("BUYER")))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/admin/settlements/" + wrong + "/approve").header("Authorization", admin))
+                .andExpect(status().isConflict());
+        mvc.perform(post("/api/admin/settlements/" + fine + "/approve").header("Authorization", admin))
+                .andExpect(status().isNoContent());
+        mvc.perform(post("/api/admin/settlements/" + fine + "/approve").header("Authorization", admin))
+                .andExpect(status().isConflict());
+        mvc.perform(post("/api/admin/settlements/999999999/approve").header("Authorization", admin))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/admin/settlements").header("Authorization", admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].storeName").exists());
+        mvc.perform(get("/api/admin/settlements/" + fine + "/items").header("Authorization", admin))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/admin/orders").header("Authorization", admin)).andExpect(status().isOk());
+        mvc.perform(get("/api/admin/refunds").header("Authorization", admin)).andExpect(status().isOk());
+
+        jdbc.update("DELETE FROM settlement WHERE id IN (?, ?)", wrong, fine); // 다른 정합성 테스트에 남기지 않는다
+    }
+
     private String seller() throws Exception {
         String email = UUID.randomUUID() + "@test.com";
         mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(

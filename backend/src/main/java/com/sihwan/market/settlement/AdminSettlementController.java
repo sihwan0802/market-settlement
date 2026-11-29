@@ -4,6 +4,11 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -35,6 +40,23 @@ public class AdminSettlementController {
     @PostMapping("/daily")
     public Map<String, Object> daily(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         return service.runDaily(date);
+    }
+
+    @GetMapping
+    public List<AdminSettlementView> list(@RequestParam(defaultValue = "0") int page,
+                                          @RequestParam(defaultValue = "20") int size) {
+        return service.findAll(page, size);
+    }
+
+    @GetMapping("/{id}/items")
+    public List<SettlementSource> items(@PathVariable long id) {
+        return service.findSources(id);
+    }
+
+    @PostMapping("/{id}/approve")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void approve(@AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
+        service.approve(id, Long.parseLong(jwt.getSubject()));
     }
 
     @GetMapping("/missing")

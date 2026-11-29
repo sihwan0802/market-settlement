@@ -114,6 +114,8 @@ erDiagram
         bigint net_amount
         varchar status
         timestamptz created_at
+        timestamptz approved_at
+        bigint approved_by FK "확정한 관리자"
     }
     SETTLEMENT_ITEM {
         bigint id PK

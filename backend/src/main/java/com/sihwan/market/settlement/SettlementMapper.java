@@ -25,6 +25,25 @@ public interface SettlementMapper {
             + "ORDER BY s.settle_date DESC LIMIT 60")
     List<SettlementView> findByMember(@Param("memberId") long memberId);
 
+    @Select("SELECT s.id, se.store_name, s.settle_date, s.gross_sales, s.refund_amount, s.fee_amount, s.net_amount, "
+            + "s.status, s.approved_at FROM settlement s JOIN seller se ON se.id = s.seller_id "
+            + "ORDER BY s.settle_date DESC, s.id DESC LIMIT #{size} OFFSET #{offset}")
+    List<AdminSettlementView> findAll(@Param("size") int size, @Param("offset") int offset);
+
+    @Select("SELECT si.source_type, oi.order_id, p.name AS product_name, si.amount "
+            + "FROM settlement_item si "
+            + "LEFT JOIN refund r ON si.source_type = 'REFUND' AND r.id = si.source_id "
+            + "JOIN order_item oi ON oi.id = CASE WHEN si.source_type = 'SALE' THEN si.source_id ELSE r.order_item_id END "
+            + "JOIN product p ON p.id = oi.product_id WHERE si.settlement_id = #{id} ORDER BY si.id")
+    List<SettlementSource> findSources(@Param("id") long id);
+
+    @Select("SELECT status FROM settlement WHERE id = #{id}")
+    String findStatus(@Param("id") long id);
+
+    @Update("UPDATE settlement SET status = 'APPROVED', approved_at = now(), approved_by = #{adminId} "
+            + "WHERE id = #{id} AND status = 'PENDING'")
+    int approve(@Param("id") long id, @Param("adminId") long adminId);
+
     @Select("SELECT id, fee_rate FROM seller")
     List<SellerFee> findFeeRates();
 

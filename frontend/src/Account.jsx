@@ -86,33 +86,3 @@ export function MyPage({ token, role, run, notify, login }) {
     </>
   );
 }
-
-export function Admin({ token, run }) {
-  const [result, setResult] = useState(null);
-  const yesterday = new Date(Date.now() - 86_400_000).toLocaleDateString('sv-SE');
-
-  const submit = (e) => {
-    e.preventDefault();
-    const date = new FormData(e.target).get('date');
-    run(async () => setResult(await api(`/api/admin/settlements/daily?date=${date}`, { method: 'POST', token })));
-  };
-
-  return (
-    <section>
-      <h2>정산 실행</h2>
-      <form className="inline" onSubmit={submit}>
-        <label>정산 날짜<input name="date" type="date" defaultValue={yesterday} required /></label>
-        <button className="primary">실행</button>
-      </form>
-      {result && (
-        <dl>
-          <dt>날짜</dt><dd>{result.date}</dd>
-          <dt>새로 만든 정산</dt><dd>{result.created}건{result.skipped && ' (이미 실행 중이라 건너뜀)'}</dd>
-          <dt>정합성 오류</dt><dd>{result.inconsistentIds.length ? result.inconsistentIds.join(', ') : '없음'}</dd>
-          <dt>누락 (최근 7일)</dt>
-          <dd>{result.missing.length ? result.missing.map((m) => `${m.date} 판매자 ${m.sellerId}`).join(', ') : '없음'}</dd>
-        </dl>
-      )}
-    </section>
-  );
-}

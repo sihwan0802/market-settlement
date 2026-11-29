@@ -58,6 +58,39 @@ class AdminSettlementTest {
     }
 
     @Test
+    void seller_sees_only_own_settlements() throws Exception {
+        String[] mine = {seller(), seller()};
+        jdbc.update("INSERT INTO settlement (seller_id, settle_date, gross_sales, refund_amount, fee_rate, fee_amount, net_amount) "
+                + "SELECT se.id, DATE '2018-03-01', 1000, 0, 0.1, 100, 900 FROM seller se JOIN member m ON m.id = se.member_id "
+                + "WHERE m.email = ?", mine[0]);
+
+        mvc.perform(get("/api/seller/settlements").header("Authorization", token(mine[0])))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].settleDate").value("2018-03-01"))
+                .andExpect(jsonPath("$[0].netAmount").value(900));
+        mvc.perform(get("/api/seller/settlements").header("Authorization", token(mine[1])))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/seller/settlements").header("Authorization", login("BUYER")))
+                .andExpect(status().isForbidden());
+    }
+
+    private String seller() throws Exception {
+        String email = UUID.randomUUID() + "@test.com";
+        mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"email\":\"%s\",\"password\":\"password123\",\"name\":\"t\",\"role\":\"SELLER\",\"storeName\":\"s\"}".formatted(email)))
+                .andExpect(status().isCreated());
+        return email;
+    }
+
+    private String token(String email) throws Exception {
+        String res = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"%s\",\"password\":\"password123\"}".formatted(email)))
+                .andReturn().getResponse().getContentAsString();
+        return "Bearer " + json.readTree(res).get("accessToken").asString();
+    }
+
+    @Test
     void only_admin_can_run_settlement_and_check_consistency() throws Exception {
         String buyer = login("BUYER");
         String admin = login("ADMIN");

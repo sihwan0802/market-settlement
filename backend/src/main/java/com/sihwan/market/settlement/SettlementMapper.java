@@ -20,6 +20,11 @@ public interface SettlementMapper {
             + "WHERE r.status = 'COMPLETED' AND r.refunded_at >= #{from} AND r.refunded_at < #{to} ORDER BY r.id")
     List<SellerLine> findRefunds(@Param("from") OffsetDateTime from, @Param("to") OffsetDateTime to);
 
+    @Select("SELECT s.id, s.settle_date, s.gross_sales, s.refund_amount, s.fee_rate, s.fee_amount, s.net_amount, s.status "
+            + "FROM settlement s JOIN seller se ON se.id = s.seller_id WHERE se.member_id = #{memberId} "
+            + "ORDER BY s.settle_date DESC LIMIT 60")
+    List<SettlementView> findByMember(@Param("memberId") long memberId);
+
     @Select("SELECT id, fee_rate FROM seller")
     List<SellerFee> findFeeRates();
 

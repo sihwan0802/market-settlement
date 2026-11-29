@@ -6,3 +6,7 @@ node_modules/
 .env
 *.log
 .serena/
+frontend/dist/
+.env.local
+backend/src/main/resources/static/
+.claude/launch.json

@@ -1,0 +1,154 @@
+import { useEffect, useState } from 'react';
+import { api, dateTime, ORDER_STATUS, Pager, PRODUCT_STATUS, Table, usePage, won } from './common.jsx';
+
+export function SellerProducts({ token, run, fail, notify }) {
+  const list = usePage('/api/seller/products', { token, fail });
+  const [editing, setEditing] = useState(null);
+  const [removing, setRemoving] = useState(null);
+
+  const create = (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const f = Object.fromEntries(new FormData(form));
+    run(async () => {
+      await api('/api/products', {
+        method: 'POST', token, body: { name: f.name, price: Number(f.price), stock: Number(f.stock), flashSale: false },
+      });
+      form.reset();
+      list.setPage(0);
+      list.reload();
+      notify('상품을 등록했습니다.');
+    });
+  };
+
+  const save = (e) => {
+    e.preventDefault();
+    run(async () => {
+      const { id, name, price, stock, status } = editing;
+      await api(`/api/products/${id}`, {
+        method: 'PUT', token, body: { name, price: Number(price), stock: Number(stock), status },
+      });
+      setEditing(null);
+      list.reload();
+      notify('상품을 수정했습니다.');
+    });
+  };
+
+  const remove = (id) => run(async () => {
+    await api(`/api/products/${id}`, { method: 'DELETE', token });
+    setRemoving(null);
+    list.reload();
+    notify('상품을 삭제했습니다.');
+  });
+
+  // 표 안에는 form을 둘 수 없어서 입력에 form="edit"로 연결한다
+  const field = (key, props) => (
+    <input form="edit" required value={editing[key]} onChange={(e) => setEditing({ ...editing, [key]: e.target.value })} {...props} />
+  );
+
+  return (
+    <>
+      <section>
+        <h2>상품 등록</h2>
+        <form className="inline" onSubmit={create}>
+          <label>상품명<input name="name" maxLength={200} required /></label>
+          <label>가격<input name="price" type="number" min={0} required /></label>
+          <label>재고<input name="stock" type="number" min={0} required /></label>
+          <button className="primary">등록</button>
+        </form>
+      </section>
+      <section>
+        <h2>내 상품</h2>
+        <form id="edit" onSubmit={save} />
+        <Table head={['상품명', '가격', '재고', '상태', '']} rows={list.rows} empty="등록한 상품이 없습니다.">
+          {(p) => (editing?.id === p.id ? (
+            <tr key={p.id}>
+              <td>{field('name', { maxLength: 200, 'aria-label': '상품명' })}</td>
+              <td>{field('price', { type: 'number', min: 0, 'aria-label': '가격' })}</td>
+              <td>{field('stock', { type: 'number', min: 0, 'aria-label': '재고' })}</td>
+              <td>
+                <select value={editing.status} aria-label="상태" onChange={(e) => setEditing({ ...editing, status: e.target.value })}>
+                  {Object.entries(PRODUCT_STATUS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </td>
+              <td className="actions">
+                <button form="edit">저장</button>
+                <button type="button" onClick={() => setEditing(null)}>취소</button>
+              </td>
+            </tr>
+          ) : (
+            <tr key={p.id}>
+              <td>{p.name}</td>
+              <td className="num">{won(p.price)}</td>
+              <td className="num">{p.stock}</td>
+              <td>{PRODUCT_STATUS[p.status] ?? p.status}</td>
+              <td className="actions">
+                {removing === p.id ? (
+                  <>
+                    삭제할까요?
+                    <button onClick={() => remove(p.id)}>확인</button>
+                    <button onClick={() => setRemoving(null)}>취소</button>
+                  </>
+                ) : (
+                  <>
+                    <button type="button" onClick={() => setEditing({ ...p })}>수정</button>
+                    <button onClick={() => setRemoving(p.id)}>삭제</button>
+                  </>
+                )}
+              </td>
+            </tr>
+          ))}
+        </Table>
+        <Pager {...list} />
+      </section>
+    </>
+  );
+}
+
+export function SellerSales({ token, fail }) {
+  const list = usePage('/api/seller/orders', { token, fail });
+  return (
+    <section>
+      <h2>판매내역</h2>
+      <Table head={['주문번호', '주문일시', '상품명', '수량', '금액', '주문상태']} rows={list.rows} empty="판매 내역이 없습니다.">
+        {(l) => (
+          <tr key={l.itemId}>
+            <td>{l.orderId}</td>
+            <td>{dateTime(l.orderedAt)}</td>
+            <td>{l.productName}</td>
+            <td className="num">{l.quantity}</td>
+            <td className="num">{won(l.amount)}</td>
+            <td>{ORDER_STATUS[l.status] ?? l.status}</td>
+          </tr>
+        )}
+      </Table>
+      <Pager {...list} />
+    </section>
+  );
+}
+
+export function Settlements({ token, fail }) {
+  const [rows, setRows] = useState(null);
+
+  useEffect(() => {
+    api('/api/seller/settlements', { token }).then(setRows).catch(fail);
+  }, [token]);
+
+  return (
+    <section>
+      <h2>정산내역</h2>
+      <Table head={['날짜', '매출', '환불', '수수료', '정산액']} rows={rows} empty="정산 내역이 없습니다.">
+        {(s) => (
+          <tr key={s.id}>
+            <td>{s.settleDate}</td>
+            <td className="num">{won(s.grossSales)}</td>
+            <td className="num">{won(s.refundAmount)}</td>
+            <td className="num">{won(s.feeAmount)}</td>
+            <td className="num">{won(s.netAmount)}</td>
+          </tr>
+        )}
+      </Table>
+      <p className="note">전날 매출은 매일 01:00에 정산됩니다.</p>
+    </section>
+  );
+}

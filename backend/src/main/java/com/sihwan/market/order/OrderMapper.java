@@ -66,7 +66,8 @@ public interface OrderMapper {
     @Select("SELECT id, status, total_amount, ordered_at FROM orders WHERE id = #{id} AND buyer_id = #{buyerId}")
     Optional<OrderDtos.OrderRow> findOneByBuyer(@Param("id") long id, @Param("buyerId") long buyerId);
 
-    @Select("<script>SELECT oi.id, oi.order_id, oi.product_id, p.name AS product_name, oi.unit_price, oi.quantity, oi.amount "
+    @Select("<script>SELECT oi.id, oi.order_id, oi.product_id, p.name AS product_name, oi.unit_price, oi.quantity, oi.amount, "
+            + "EXISTS (SELECT 1 FROM refund r WHERE r.order_item_id = oi.id AND r.status != 'FAILED') AS refunded "
             + "FROM order_item oi JOIN product p ON p.id = oi.product_id "
             + "WHERE oi.order_id IN <foreach collection='ids' item='i' open='(' separator=',' close=')'>#{i}</foreach> "
             + "ORDER BY oi.id</script>")

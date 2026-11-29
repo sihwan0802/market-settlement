@@ -17,9 +17,12 @@ public final class OrderDtos {
 
     public record OrderRow(long id, String status, long totalAmount, OffsetDateTime orderedAt) {}
 
-    public record ItemRow(long id, long orderId, long productId, String productName, long unitPrice, int quantity, long amount) {}
+    public record ItemRow(long id, long orderId, long productId, String productName, long unitPrice, int quantity, long amount,
+                          boolean refunded) {}
 
-    public record ItemView(long id, long productId, String productName, long unitPrice, int quantity, long amount) {}
+    /** refunded: 환불이 접수됐거나 끝난 항목 */
+    public record ItemView(long id, long productId, String productName, long unitPrice, int quantity, long amount,
+                           boolean refunded) {}
 
     public record OrderView(long id, String status, long totalAmount, OffsetDateTime orderedAt, List<ItemView> items) {}
 

@@ -75,6 +75,22 @@ class ProductIntegrationTest {
     }
 
     @Test
+    void seller_lists_only_own_visible_products() throws Exception {
+        String seller = signupAndLogin("SELLER");
+        long kept = createProduct(seller, "내 상품", 1);
+        long hidden = createProduct(seller, "내린 상품", 1);
+        createProduct(signupAndLogin("SELLER"), "남의 상품", 1);
+        mvc.perform(delete("/api/products/" + hidden).header("Authorization", seller)).andExpect(status().isNoContent());
+
+        mvc.perform(get("/api/seller/products").header("Authorization", seller))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(kept));
+        mvc.perform(get("/api/seller/products").header("Authorization", signupAndLogin("BUYER")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
     void owner_updates_price_and_stock() throws Exception {
         String seller = signupAndLogin("SELLER");
         long id = createProduct(seller, "머그컵", 5);

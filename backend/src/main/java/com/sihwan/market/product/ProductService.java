@@ -51,6 +51,12 @@ public class ProductService {
         });
     }
 
+    /** 판매자 본인의 상품. 재고를 바로 고쳐야 해서 캐시를 거치지 않는다. */
+    public List<Product> mine(long memberId, int page, int size) {
+        int safeSize = Math.min(Math.max(size, 1), 100);
+        return products.findBySeller(sellerId(memberId), safeSize, Math.max(page, 0) * safeSize);
+    }
+
     @Transactional
     public void update(long memberId, long id, UpdateRequest req) {
         owned(memberId, id);

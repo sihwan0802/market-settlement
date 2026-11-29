@@ -30,6 +30,10 @@ public interface ProductMapper {
             + "WHERE p.status <> 'HIDDEN' ORDER BY p.id DESC LIMIT #{size} OFFSET #{offset}")
     List<Product> findVisible(@Param("size") int size, @Param("offset") int offset);
 
+    @Select("SELECT " + COLUMNS + " FROM product p JOIN inventory i ON i.product_id = p.id "
+            + "WHERE p.seller_id = #{sellerId} AND p.status <> 'HIDDEN' ORDER BY p.id DESC LIMIT #{size} OFFSET #{offset}")
+    List<Product> findBySeller(@Param("sellerId") long sellerId, @Param("size") int size, @Param("offset") int offset);
+
     @Update("UPDATE product SET name = #{name}, price = #{price}, status = #{status} WHERE id = #{id}")
     void updateProduct(@Param("id") long id, @Param("name") String name,
                        @Param("price") long price, @Param("status") String status);

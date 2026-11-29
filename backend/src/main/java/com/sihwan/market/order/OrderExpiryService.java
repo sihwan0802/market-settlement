@@ -28,18 +28,22 @@ public class OrderExpiryService {
         expire(expireMinutes);
     }
 
+    /** 결제대기 주문을 취소하고 재고를 돌려놓는다. 이미 결제됐거나 취소된 주문이면 false. */
+    public boolean cancel(long id) {
+        return Boolean.TRUE.equals(tx.execute(s -> {
+            if (orders.cancel(id) == 0) {
+                return false;
+            }
+            orders.restoreStock(id);
+            orders.findProductIds(id).forEach(reservation::invalidateAfterCommit);
+            return true;
+        }));
+    }
+
     public int expire(int minutes) {
         int canceled = 0;
         for (long id : orders.findExpiredIds(minutes)) {
-            Boolean done = tx.execute(s -> {
-                if (orders.cancel(id) == 0) {
-                    return false;
-                }
-                orders.restoreStock(id);
-                orders.findProductIds(id).forEach(reservation::invalidateAfterCommit);
-                return true;
-            });
-            if (Boolean.TRUE.equals(done)) {
+            if (cancel(id)) {
                 canceled++;
             }
         }

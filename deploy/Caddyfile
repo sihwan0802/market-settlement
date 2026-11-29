@@ -1,5 +1,5 @@
-# 도메인을 연결하면 아래 :80을 도메인 이름으로 바꾼다. Caddy가 HTTPS 인증서를 자동으로 받는다
-:80 {
+# 서버 .env 의 SITE_ADDRESS 에 도메인을 넣으면 Caddy가 인증서를 자동으로 받고 HTTP는 HTTPS로 넘긴다. 비우면 HTTP만
+{$SITE_ADDRESS::80} {
 	# 앱 지표는 Prometheus(내부 네트워크)만 읽는다
 	handle /actuator/prometheus {
 		respond 404
@@ -10,4 +10,9 @@
 	handle {
 		reverse_proxy app:8080
 	}
+}
+
+# 배포 스크립트의 health 확인용. 도메인을 쓰면 localhost 요청이 위 블록에 걸리지 않는다
+http://localhost {
+	reverse_proxy /actuator/health* app:8080
 }

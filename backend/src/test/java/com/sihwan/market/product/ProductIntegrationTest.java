@@ -113,6 +113,21 @@ class ProductIntegrationTest {
     }
 
     @Test
+    void search_matches_name_and_treats_wildcards_literally() throws Exception {
+        String seller = signupAndLogin("SELLER");
+        String key = UUID.randomUUID().toString().substring(0, 8);
+        createProduct(seller, key + " Cotton 50% 셔츠", 1);
+        createProduct(seller, key + " 바지", 1);
+
+        mvc.perform(get("/api/products").param("q", key + " cotton"))
+                .andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(get("/api/products").param("q", key))
+                .andExpect(jsonPath("$.length()").value(2));
+        mvc.perform(get("/api/products").param("q", key + "%바지"))
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
     void owner_updates_price_and_stock() throws Exception {
         String seller = signupAndLogin("SELLER");
         long id = createProduct(seller, "머그컵", 5);

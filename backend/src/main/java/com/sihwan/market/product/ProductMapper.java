@@ -32,6 +32,11 @@ public interface ProductMapper {
             + "WHERE p.status <> 'HIDDEN' ORDER BY p.id DESC LIMIT #{size} OFFSET #{offset}")
     List<Product> findVisible(@Param("size") int size, @Param("offset") int offset);
 
+    // ponytail: 앞뒤 와일드카드라 인덱스를 못 탄다. 상품이 많아지면 pg_trgm 인덱스
+    @Select("SELECT " + COLUMNS + " FROM product p JOIN inventory i ON i.product_id = p.id "
+            + "WHERE p.status <> 'HIDDEN' AND p.name ILIKE #{pattern} ORDER BY p.id DESC LIMIT #{size} OFFSET #{offset}")
+    List<Product> search(@Param("pattern") String pattern, @Param("size") int size, @Param("offset") int offset);
+
     @Select("SELECT " + COLUMNS + " FROM product p JOIN inventory i ON i.product_id = p.id "
             + "WHERE p.seller_id = #{sellerId} AND p.status <> 'HIDDEN' ORDER BY p.id DESC LIMIT #{size} OFFSET #{offset}")
     List<Product> findBySeller(@Param("sellerId") long sellerId, @Param("size") int size, @Param("offset") int offset);

@@ -52,7 +52,14 @@ public class RefundService {
 
         long refundId;
         try {
-            refundId = refunds.insertRequested(payment.id(), item.id(), item.amount(), reason);
+            // 발송 처리와 겹치지 않게 주문 행을 잠그고 배송 상태를 확인한 뒤 환불을 접수한다
+            refundId = tx.execute(s -> {
+                orders.lockById(orderId);
+                if (!"READY".equals(orders.findItem(orderId, item.id()).orElseThrow().deliveryStatus())) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "발송된 상품은 환불할 수 없습니다");
+                }
+                return refunds.insertRequested(payment.id(), item.id(), item.amount(), reason);
+            });
         } catch (DuplicateKeyException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 환불 처리된 항목입니다");
         }

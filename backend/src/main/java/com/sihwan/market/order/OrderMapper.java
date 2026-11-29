@@ -15,8 +15,11 @@ public interface OrderMapper {
             + "WHERE product_id = #{productId} AND stock >= #{qty}")
     int decreaseStock(@Param("productId") long productId, @Param("qty") int qty);
 
-    @Select("INSERT INTO orders (buyer_id, status, total_amount) VALUES (#{buyerId}, 'CREATED', #{total}) RETURNING id")
-    long insertOrder(@Param("buyerId") long buyerId, @Param("total") long total);
+    @Select("INSERT INTO orders (buyer_id, status, total_amount, recipient, phone, address) "
+            + "VALUES (#{buyerId}, 'CREATED', #{total}, #{recipient,jdbcType=VARCHAR}, #{phone,jdbcType=VARCHAR}, "
+            + "#{address,jdbcType=VARCHAR}) RETURNING id")
+    long insertOrder(@Param("buyerId") long buyerId, @Param("total") long total, @Param("recipient") String recipient,
+                     @Param("phone") String phone, @Param("address") String address);
 
     @Update("INSERT INTO order_item (order_id, product_id, seller_id, unit_price, quantity, amount) "
             + "VALUES (#{orderId}, #{productId}, #{sellerId}, #{unitPrice}, #{qty}, #{amount})")
@@ -40,7 +43,7 @@ public interface OrderMapper {
             + "FROM order_item oi WHERE oi.order_id = #{orderId} AND inventory.product_id = oi.product_id")
     void restoreStock(@Param("orderId") long orderId);
 
-    @Select("SELECT id, order_id, product_id, quantity, amount FROM order_item WHERE id = #{itemId} AND order_id = #{orderId}")
+    @Select("SELECT id, order_id, product_id, quantity, amount, delivery_status FROM order_item WHERE id = #{itemId} AND order_id = #{orderId}")
     Optional<OrderItem> findItem(@Param("orderId") long orderId, @Param("itemId") long itemId);
 
     @Select("SELECT product_id FROM order_item WHERE order_id = #{orderId}")
@@ -58,24 +61,41 @@ public interface OrderMapper {
     @Update("UPDATE inventory SET stock = stock + #{qty}, updated_at = now() WHERE product_id = #{productId}")
     void increaseStock(@Param("productId") long productId, @Param("qty") int qty);
 
-    @Select("SELECT id, status, total_amount, ordered_at FROM orders WHERE buyer_id = #{buyerId} "
+    @Select("SELECT id, status, total_amount, ordered_at, recipient, phone, address FROM orders WHERE buyer_id = #{buyerId} "
             + "ORDER BY ordered_at DESC, id DESC LIMIT #{limit} OFFSET #{offset}")
     List<OrderDtos.OrderRow> findByBuyer(@Param("buyerId") long buyerId, @Param("limit") int limit,
                                          @Param("offset") int offset);
 
-    @Select("SELECT id, status, total_amount, ordered_at FROM orders WHERE id = #{id} AND buyer_id = #{buyerId}")
+    @Select("SELECT id, status, total_amount, ordered_at, recipient, phone, address FROM orders WHERE id = #{id} AND buyer_id = #{buyerId}")
     Optional<OrderDtos.OrderRow> findOneByBuyer(@Param("id") long id, @Param("buyerId") long buyerId);
 
     @Select("<script>SELECT oi.id, oi.order_id, oi.product_id, p.name AS product_name, oi.unit_price, oi.quantity, oi.amount, "
-            + "EXISTS (SELECT 1 FROM refund r WHERE r.order_item_id = oi.id AND r.status != 'FAILED') AS refunded "
+            + "EXISTS (SELECT 1 FROM refund r WHERE r.order_item_id = oi.id AND r.status != 'FAILED') AS refunded, "
+            + "oi.delivery_status, oi.tracking_no "
             + "FROM order_item oi JOIN product p ON p.id = oi.product_id "
             + "WHERE oi.order_id IN <foreach collection='ids' item='i' open='(' separator=',' close=')'>#{i}</foreach> "
             + "ORDER BY oi.id</script>")
     List<OrderDtos.ItemRow> findItemsByOrderIds(@Param("ids") List<Long> ids);
 
+    @Select("SELECT order_id FROM order_item WHERE id = #{itemId} AND seller_id = #{sellerId}")
+    Optional<Long> findOrderIdOfSellerItem(@Param("itemId") long itemId, @Param("sellerId") long sellerId);
+
+    // 결제됐고 배송지가 있으며 환불이 걸려 있지 않은 항목만 발송한다
+    @Update("UPDATE order_item oi SET delivery_status = 'SHIPPED', tracking_no = #{trackingNo,jdbcType=VARCHAR} "
+            + "FROM orders o WHERE o.id = oi.order_id AND oi.id = #{itemId} AND oi.delivery_status = 'READY' "
+            + "AND o.status IN ('PAID', 'PARTIAL_REFUNDED') AND o.recipient IS NOT NULL "
+            + "AND NOT EXISTS (SELECT 1 FROM refund r WHERE r.order_item_id = oi.id AND r.status <> 'FAILED')")
+    int ship(@Param("itemId") long itemId, @Param("trackingNo") String trackingNo);
+
+    @Update("UPDATE order_item SET delivery_status = 'DELIVERED' "
+            + "WHERE id = #{itemId} AND order_id = #{orderId} AND delivery_status = 'SHIPPED'")
+    int receive(@Param("orderId") long orderId, @Param("itemId") long itemId);
+
     // 결제되지 않은 주문(CREATED, CANCELED)은 판매가 아니므로 뺀다
     @Select("SELECT o.id AS order_id, oi.id AS item_id, o.status, o.ordered_at, oi.product_id, p.name AS product_name, "
-            + "oi.unit_price, oi.quantity, oi.amount "
+            + "oi.unit_price, oi.quantity, oi.amount, "
+            + "EXISTS (SELECT 1 FROM refund r WHERE r.order_item_id = oi.id AND r.status <> 'FAILED') AS refunded, "
+            + "oi.delivery_status, oi.tracking_no, o.recipient, o.phone, o.address "
             + "FROM order_item oi JOIN orders o ON o.id = oi.order_id JOIN product p ON p.id = oi.product_id "
             + "WHERE oi.seller_id = #{sellerId} AND o.status IN ('PAID', 'PARTIAL_REFUNDED', 'REFUNDED') "
             + "ORDER BY oi.order_id DESC, oi.id DESC LIMIT #{limit} OFFSET #{offset}")

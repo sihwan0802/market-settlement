@@ -67,6 +67,10 @@ public class AuthService {
         if ("SELLER".equals(m.role()) || "ADMIN".equals(m.role())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "판매자와 관리자는 탈퇴할 수 없습니다");
         }
+        if (members.hasUnshippedOrder(m.id())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "발송 전인 주문이 있어 탈퇴할 수 없습니다");
+        }
+        members.eraseShipping(m.id());
         members.withdraw(m.id());
     }
 

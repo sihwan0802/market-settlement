@@ -55,6 +55,13 @@ public class OrderController {
         }
     }
 
+    @PostMapping("/{id}/items/{itemId}/receive")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void receive(@AuthenticationPrincipal Jwt jwt, @PathVariable long id, @PathVariable long itemId) {
+        query.myOrder(Long.parseLong(jwt.getSubject()), id); // 내 주문이 아니면 404
+        service.receive(id, itemId);
+    }
+
     @GetMapping("/{id}")
     public OrderView get(@AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
         return query.myOrder(Long.parseLong(jwt.getSubject()), id);

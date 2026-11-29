@@ -3,6 +3,7 @@ package com.sihwan.market.order;
 import com.sihwan.market.order.OrderDtos.CreateRequest;
 import com.sihwan.market.order.OrderDtos.CreatedResponse;
 import com.sihwan.market.order.OrderDtos.Item;
+import com.sihwan.market.order.OrderDtos.Shipping;
 import com.sihwan.market.product.Product;
 import com.sihwan.market.product.ProductMapper;
 import com.sihwan.market.product.StockReservation;
@@ -28,6 +29,26 @@ public class OrderService {
         this.products = products;
         this.reservation = reservation;
         this.tx = tx;
+    }
+
+    public void receive(long orderId, long itemId) {
+        if (orders.receive(orderId, itemId) == 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "발송된 상품만 수령확인할 수 있습니다");
+        }
+    }
+
+    /** 환불과 겹치지 않게 주문 행을 잠그고 발송 처리한다. */
+    public void ship(long memberId, long itemId, String trackingNo) {
+        long sellerId = products.findSellerId(memberId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "판매자 정보가 없습니다"));
+        long orderId = orders.findOrderIdOfSellerItem(itemId, sellerId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "주문 항목이 없습니다"));
+        tx.executeWithoutResult(s -> {
+            orders.lockById(orderId);
+            if (orders.ship(itemId, trackingNo) == 0) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "발송할 수 없는 상품입니다");
+            }
+        });
     }
 
     public CreatedResponse create(long buyerId, CreateRequest req) {
@@ -64,7 +85,9 @@ public class OrderService {
             total += p.price() * item.quantity();
         }
 
-        long orderId = orders.insertOrder(buyerId, total);
+        Shipping to = req.shipping();
+        long orderId = orders.insertOrder(buyerId, total, to == null ? null : to.recipient(),
+                to == null ? null : to.phone(), to == null ? null : to.address());
         for (Item item : items) {
             Product p = products.findById(item.productId()).orElseThrow();
             orders.insertItem(orderId, p.id(), p.sellerId(), p.price(), item.quantity(), p.price() * item.quantity());

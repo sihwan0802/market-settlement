@@ -75,6 +75,59 @@ class ProductIntegrationTest {
     }
 
     @Test
+    void seller_lists_only_own_visible_products() throws Exception {
+        String seller = signupAndLogin("SELLER");
+        long kept = createProduct(seller, "내 상품", 1);
+        long hidden = createProduct(seller, "내린 상품", 1);
+        createProduct(signupAndLogin("SELLER"), "남의 상품", 1);
+        mvc.perform(delete("/api/products/" + hidden).header("Authorization", seller)).andExpect(status().isNoContent());
+
+        mvc.perform(get("/api/seller/products").header("Authorization", seller))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(kept));
+        mvc.perform(get("/api/seller/products").header("Authorization", signupAndLogin("BUYER")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void description_and_image_are_saved_kept_and_validated() throws Exception {
+        String seller = signupAndLogin("SELLER");
+        String res = mvc.perform(post("/api/products").header("Authorization", seller)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"설명 상품\",\"price\":1000,\"stock\":1,\"flashSale\":false,"
+                                + "\"description\":\"면 100%\",\"imageUrl\":\"https://example.com/a.jpg\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long id = json.readTree(res).get("id").asLong();
+
+        mvc.perform(put("/api/products/" + id).header("Authorization", seller)
+                        .contentType(MediaType.APPLICATION_JSON).content(updateBody("설명 상품", 1, "ON_SALE")))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/products/" + id))
+                .andExpect(jsonPath("$.description").value("면 100%"))
+                .andExpect(jsonPath("$.imageUrl").value("https://example.com/a.jpg"));
+        mvc.perform(post("/api/products").header("Authorization", seller)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"x\",\"price\":1,\"stock\":1,\"flashSale\":false,\"imageUrl\":\"javascript:alert(1)\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void search_matches_name_and_treats_wildcards_literally() throws Exception {
+        String seller = signupAndLogin("SELLER");
+        String key = UUID.randomUUID().toString().substring(0, 8);
+        createProduct(seller, key + " Cotton 50% 셔츠", 1);
+        createProduct(seller, key + " 바지", 1);
+
+        mvc.perform(get("/api/products").param("q", key + " cotton"))
+                .andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(get("/api/products").param("q", key))
+                .andExpect(jsonPath("$.length()").value(2));
+        mvc.perform(get("/api/products").param("q", key + "%바지"))
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
     void owner_updates_price_and_stock() throws Exception {
         String seller = signupAndLogin("SELLER");
         long id = createProduct(seller, "머그컵", 5);

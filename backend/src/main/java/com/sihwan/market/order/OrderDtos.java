@@ -2,7 +2,10 @@ package com.sihwan.market.order;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import java.time.OffsetDateTime;
 import java.util.List;
 
@@ -11,19 +14,33 @@ public final class OrderDtos {
 
     public record Item(long productId, @Min(1) int quantity) {}
 
-    public record CreateRequest(@NotEmpty @Valid List<Item> items) {}
+    /** 배송지가 없는 주문도 받지만, 그런 주문은 발송 처리를 할 수 없다. */
+    public record CreateRequest(@NotEmpty @Valid List<Item> items, @Valid Shipping shipping) {}
+
+    public record Shipping(
+            @NotBlank @Size(max = 50) String recipient,
+            @NotBlank @Pattern(regexp = "[0-9-]{9,20}", message = "숫자와 - 만 9~20자") String phone,
+            @NotBlank @Size(max = 300) String address) {}
+
+    public record ShipRequest(@Size(max = 50) String trackingNo) {}
 
     public record CreatedResponse(long id, long totalAmount) {}
 
-    public record OrderRow(long id, String status, long totalAmount, OffsetDateTime orderedAt) {}
+    public record OrderRow(long id, String status, long totalAmount, OffsetDateTime orderedAt,
+                           String recipient, String phone, String address) {}
 
-    public record ItemRow(long id, long orderId, long productId, String productName, long unitPrice, int quantity, long amount) {}
+    public record ItemRow(long id, long orderId, long productId, String productName, long unitPrice, int quantity, long amount,
+                          boolean refunded, String deliveryStatus, String trackingNo) {}
 
-    public record ItemView(long id, long productId, String productName, long unitPrice, int quantity, long amount) {}
+    /** refunded: 환불이 접수됐거나 끝난 항목 */
+    public record ItemView(long id, long productId, String productName, long unitPrice, int quantity, long amount,
+                           boolean refunded, String deliveryStatus, String trackingNo) {}
 
-    public record OrderView(long id, String status, long totalAmount, OffsetDateTime orderedAt, List<ItemView> items) {}
+    public record OrderView(long id, String status, long totalAmount, OffsetDateTime orderedAt,
+                            String recipient, String phone, String address, List<ItemView> items) {}
 
     /** 판매자가 보는 판매 내역 한 줄 */
     public record SellerLine(long orderId, long itemId, String status, OffsetDateTime orderedAt, long productId,
-                             String productName, long unitPrice, int quantity, long amount) {}
+                             String productName, long unitPrice, int quantity, long amount, boolean refunded,
+                             String deliveryStatus, String trackingNo, String recipient, String phone, String address) {}
 }

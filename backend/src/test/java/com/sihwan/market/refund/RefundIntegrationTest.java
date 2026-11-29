@@ -8,6 +8,7 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -125,6 +126,9 @@ class RefundIntegrationTest {
         assertEquals(10, stock(a));
         assertEquals(9, stock(b));
         verify(portOne).cancel("order-" + orderId + "-pay", 10000L, "구매자 환불 요청");
+        mvc.perform(get("/api/orders/" + orderId).header("Authorization", buyer))
+                .andExpect(jsonPath("$.items[0].refunded").value(true))
+                .andExpect(jsonPath("$.items[1].refunded").value(false));
 
         mvc.perform(post("/api/orders/%d/refunds".formatted(orderId)).header("Authorization", buyer)
                         .contentType(MediaType.APPLICATION_JSON)

@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/orders")
@@ -24,7 +25,10 @@ public class OrderController {
     private final OrderService service;
     private final OrderQueryService query;
 
-    public OrderController(OrderService service, OrderQueryService query) {
+    private final OrderExpiryService expiry;
+
+    public OrderController(OrderService service, OrderQueryService query, OrderExpiryService expiry) {
+        this.expiry = expiry;
         this.query = query;
         this.service = service;
     }
@@ -40,6 +44,22 @@ public class OrderController {
                                 @RequestParam(defaultValue = "0") int page,
                                 @RequestParam(defaultValue = "20") int size) {
         return query.myOrders(Long.parseLong(jwt.getSubject()), page, size);
+    }
+
+    @PostMapping("/{id}/cancel")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cancel(@AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
+        query.myOrder(Long.parseLong(jwt.getSubject()), id); // 내 주문이 아니면 404
+        if (!expiry.cancel(id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "결제대기 주문만 취소할 수 있습니다");
+        }
+    }
+
+    @PostMapping("/{id}/items/{itemId}/receive")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void receive(@AuthenticationPrincipal Jwt jwt, @PathVariable long id, @PathVariable long itemId) {
+        query.myOrder(Long.parseLong(jwt.getSubject()), id); // 내 주문이 아니면 404
+        service.receive(id, itemId);
     }
 
     @GetMapping("/{id}")

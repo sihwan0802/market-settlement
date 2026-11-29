@@ -26,6 +26,15 @@ public interface MemberMapper {
     @Update("UPDATE member SET password_hash = #{hash} WHERE id = #{id} AND withdrawn_at IS NULL")
     int updatePassword(@Param("id") long id, @Param("hash") String hash);
 
+    @Select("SELECT EXISTS (SELECT 1 FROM orders o JOIN order_item oi ON oi.order_id = o.id "
+            + "WHERE o.buyer_id = #{id} AND o.status IN ('PAID', 'PARTIAL_REFUNDED') AND o.recipient IS NOT NULL "
+            + "AND oi.delivery_status = 'READY' "
+            + "AND NOT EXISTS (SELECT 1 FROM refund r WHERE r.order_item_id = oi.id AND r.status <> 'FAILED'))")
+    boolean hasUnshippedOrder(@Param("id") long id);
+
+    @Update("UPDATE orders SET recipient = NULL, phone = NULL, address = NULL WHERE buyer_id = #{id}")
+    void eraseShipping(@Param("id") long id);
+
     // 행은 지우지 않고 개인정보만 비운다. 과거 주문, 결제, 정산은 member_id로 계속 이어진다
     @Update("UPDATE member SET email = 'withdrawn-' || id || '@withdrawn.invalid', name = '탈퇴회원', "
             + "password_hash = '!', withdrawn_at = now() WHERE id = #{id} AND withdrawn_at IS NULL")

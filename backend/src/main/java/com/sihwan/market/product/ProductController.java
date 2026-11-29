@@ -36,9 +36,10 @@ public class ProductController {
     }
 
     @GetMapping
-    public List<Product> list(@RequestParam(defaultValue = "0") int page,
+    public List<Product> list(@RequestParam(required = false) String q,
+                              @RequestParam(defaultValue = "0") int page,
                               @RequestParam(defaultValue = "20") int size) {
-        return service.list(page, size);
+        return service.list(q, page, size);
     }
 
     @GetMapping("/{id}")

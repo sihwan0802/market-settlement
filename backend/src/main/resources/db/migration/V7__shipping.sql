@@ -1,0 +1,6 @@
+ALTER TABLE orders ADD COLUMN recipient VARCHAR(50);
+ALTER TABLE orders ADD COLUMN phone VARCHAR(20);
+ALTER TABLE orders ADD COLUMN address VARCHAR(300);
+ALTER TABLE order_item ADD COLUMN delivery_status VARCHAR(10) NOT NULL DEFAULT 'READY'
+    CHECK (delivery_status IN ('READY', 'SHIPPED', 'DELIVERED'));
+ALTER TABLE order_item ADD COLUMN tracking_no VARCHAR(50);

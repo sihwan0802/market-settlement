@@ -1,0 +1,79 @@
+import { useEffect, useState } from 'react';
+
+export const PAGE_SIZE = 20;
+
+export const won = (n) => `${n.toLocaleString('ko-KR')}원`;
+export const dateTime = (s) => new Date(s).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' });
+
+export const ORDER_STATUS = {
+  CREATED: '결제대기',
+  PAID: '결제완료',
+  CANCELED: '주문취소',
+  PARTIAL_REFUNDED: '부분환불',
+  REFUNDED: '환불완료',
+};
+export const PRODUCT_STATUS = { ON_SALE: '판매중', SOLD_OUT: '품절' };
+export const DELIVERY_STATUS = { READY: '배송준비', SHIPPED: '배송중', DELIVERED: '수령완료' };
+
+export async function api(path, { method = 'GET', body, token } = {}) {
+  const res = await fetch(path, {
+    method,
+    headers: {
+      ...(body && { 'Content-Type': 'application/json' }),
+      ...(token && { Authorization: `Bearer ${token}` }),
+    },
+    body: body && JSON.stringify(body),
+  });
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : null;
+  if (!res.ok) {
+    const detail = data?.errors?.map((e) => `${e.field}: ${e.message}`).join(', ');
+    const error = new Error(detail || data?.message || data?.detail || `요청 실패 (${res.status})`);
+    error.status = res.status;
+    throw error;
+  }
+  return data;
+}
+
+/** 목록 한 페이지. 안내 문구를 지우지 않고 조회한다. reload()로 같은 페이지를 다시 읽는다. */
+export function usePage(path, { token, fail }) {
+  const [page, setPage] = useState(0);
+  const [rows, setRows] = useState(null);
+  const [version, setVersion] = useState(0);
+
+  useEffect(() => {
+    let stale = false;
+    api(`${path}${path.includes('?') ? '&' : '?'}page=${page}&size=${PAGE_SIZE}`, { token })
+      .then((data) => !stale && setRows(data))
+      .catch(fail);
+    return () => { stale = true; };
+  }, [path, page, token, version]);
+
+  return { rows, page, setPage, reload: () => setVersion((v) => v + 1) };
+}
+
+export function Pager({ rows, page, setPage }) {
+  const last = !rows || rows.length < PAGE_SIZE;
+  if (page === 0 && last) return null;
+  return (
+    <div className="pager">
+      <button disabled={page === 0} onClick={() => setPage(page - 1)}>이전</button>
+      <span>{page + 1}</span>
+      <button disabled={last} onClick={() => setPage(page + 1)}>다음</button>
+    </div>
+  );
+}
+
+/** 표. 아직 읽는 중이면 비워 두고, 비어 있으면 안내 한 줄만 보여준다. */
+export function Table({ head, rows, empty, children }) {
+  if (!rows) return null;
+  if (rows.length === 0) return <p className="empty">{empty}</p>;
+  return (
+    <div className="scroll">
+      <table>
+        <thead><tr>{head.map((h) => <th key={h}>{h}</th>)}</tr></thead>
+        <tbody>{rows.map(children)}</tbody>
+      </table>
+    </div>
+  );
+}

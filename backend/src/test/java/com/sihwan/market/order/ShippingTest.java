@@ -72,6 +72,8 @@ class ShippingTest {
         send(buyer, "/api/orders/" + orderId + "/cancel", "").andExpect(status().isConflict());
         mvc.perform(get("/api/orders/" + orderId).header("Authorization", buyer))
                 .andExpect(jsonPath("$.status").value("CANCELED"));
+        mvc.perform(get("/api/orders").header("Authorization", buyer))
+                .andExpect(jsonPath("$.length()").value(0)); // 취소된 주문은 목록에 없다
     }
 
     @Test

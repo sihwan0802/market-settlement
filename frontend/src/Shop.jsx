@@ -1,76 +1,131 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import * as PortOne from '@portone/browser-sdk/v2';
 import { api, dateTime, DELIVERY_STATUS, ORDER_STATUS, Pager, PRODUCT_STATUS, Table, usePage, won } from './common.jsx';
 
 // 상점 아이디와 채널 키는 브라우저에 노출되는 공개 값이다 (API 시크릿은 서버에만 있다)
 const STORE_ID = import.meta.env.VITE_PORTONE_STORE_ID;
 const CHANNEL_KEY = import.meta.env.VITE_PORTONE_CHANNEL_KEY;
+const CAN_PAY = Boolean(STORE_ID && CHANNEL_KEY);
 
-export function Products({ role, run, fail, notify, addToCart }) {
-  const [q, setQ] = useState('');
-  const list = usePage(q ? `/api/products?q=${encodeURIComponent(q)}` : '/api/products', { fail });
-  const [selected, setSelected] = useState(null);
-  const [quantity, setQuantity] = useState(1);
-
-  const open = (id) => run(async () => {
-    setQuantity(1);
-    setSelected(await api(`/api/products/${id}`));
+/** 결제창을 연다. 닫거나 실패하면 예외. 모바일처럼 화면이 넘어가는 경우에는 값이 없고 웹훅이 반영한다. */
+async function openPayment(orderId, orderName, totalAmount) {
+  const response = await PortOne.requestPayment({
+    storeId: STORE_ID,
+    channelKey: CHANNEL_KEY,
+    paymentId: `order-${orderId}-${Date.now()}`, // 서버가 이 형식으로 주문을 찾는다
+    orderName,
+    totalAmount,
+    currency: 'KRW',
+    payMethod: 'CARD',
+    redirectUrl: window.location.origin,
   });
+  if (response?.code) throw new Error(response.message || '결제가 취소되었습니다');
+  return response;
+}
 
-  const search = (e) => {
-    e.preventDefault();
-    list.setPage(0);
-    setQ(new FormData(e.target).get('q').trim());
-  };
+// 금액과 상태는 서버가 PortOne에 다시 조회해서 확인한다
+const confirmPayment = (token, orderId, paymentId) =>
+  api(`/api/orders/${orderId}/payments`, { method: 'POST', token, body: { paymentId } });
 
-  if (selected) {
-    const add = (e) => {
-      e.preventDefault();
-      addToCart(selected, Number(quantity));
-      notify(`${selected.name} ${quantity}개를 장바구니에 담았습니다.`);
-    };
-    return (
-      <section>
-        <button className="link" onClick={() => setSelected(null)}>목록으로</button>
-        <h2>{selected.name}</h2>
-        {selected.imageUrl && <img className="photo" src={selected.imageUrl} alt={selected.name} />}
-        {selected.description && <p className="description">{selected.description}</p>}
-        <dl>
-          <dt>가격</dt><dd>{won(selected.price)}</dd>
-          <dt>재고</dt><dd>{selected.stock}개</dd>
-          <dt>상태</dt><dd>{PRODUCT_STATUS[selected.status] ?? selected.status}</dd>
-        </dl>
-        {role === 'BUYER' && selected.status === 'ON_SALE' && (
-          <form className="inline" onSubmit={add}>
-            <label>수량<input type="number" min={1} value={quantity} onChange={(e) => setQuantity(e.target.value)} required /></label>
-            <button className="primary">장바구니 담기</button>
-          </form>
-        )}
-        {!role && <p><a href="#login">로그인</a> 후 구매할 수 있습니다.</p>}
-      </section>
-    );
-  }
+/** 이미지가 없으면 상품명 첫 글자를 대신 보여준다. */
+function Photo({ product }) {
+  return product.imageUrl
+    ? <img className="photo" src={product.imageUrl} alt="" />
+    : <span className="photo blank" aria-hidden="true">{product.name.slice(0, 1)}</span>;
+}
+
+export function Products({ q = '', seller, fail }) {
+  const path = seller ? `/api/products?seller=${seller}` : q ? `/api/products?q=${encodeURIComponent(q)}` : '/api/products';
+  const list = usePage(path, { fail });
+  const title = seller ? list.rows?.[0]?.storeName ?? '가게' : q ? `'${q}' 검색 결과` : '전체 상품';
+  const empty = seller ? '이 가게에는 상품이 없습니다.' : q ? '검색 결과가 없습니다.' : '등록된 상품이 없습니다.';
 
   return (
     <section>
-      <h2>상품</h2>
-      <form className="inline search" onSubmit={search}>
-        <input name="q" type="search" maxLength={100} defaultValue={q} placeholder="상품명 검색" aria-label="상품명 검색" />
-        <button>검색</button>
-      </form>
-      <Table head={['상품명', '가격', '상태']} rows={list.rows} empty={q ? '검색 결과가 없습니다.' : '등록된 상품이 없습니다.'}>
-        {(p) => (
-          <tr key={p.id}>
-            <td>
-              {p.imageUrl && <img className="thumb" src={p.imageUrl} alt="" />}
-              <button className="link" onClick={() => open(p.id)}>{p.name}</button>
-            </td>
-            <td className="num">{won(p.price)}</td>
-            <td>{PRODUCT_STATUS[p.status] ?? p.status}</td>
-          </tr>
-        )}
-      </Table>
+      <div className="heading">
+        {seller && <span>입점 가게</span>}
+        <h1>{title}</h1>
+      </div>
+      {list.rows?.length === 0 && <p className="empty">{empty}</p>}
+      <ul className="grid">
+        {list.rows?.map((p) => (
+          <li key={p.id}>
+            <a className="card" href={`#product/${p.id}`}>
+              <span className="thumb-box">
+                <Photo product={p} />
+                {p.status !== 'ON_SALE' && <span className="soldout">{PRODUCT_STATUS[p.status] ?? p.status}</span>}
+              </span>
+            </a>
+            <a className="store" href={`#store/${p.sellerId}`}>{p.storeName}</a>
+            <a className="card-text" href={`#product/${p.id}`}>
+              <span>{p.name}</span>
+              <strong>{won(p.price)}</strong>
+            </a>
+          </li>
+        ))}
+      </ul>
       <Pager {...list} />
+    </section>
+  );
+}
+
+export function ProductDetail({ id, role, fail, notify, addToCart }) {
+  const [product, setProduct] = useState(null);
+  const [quantity, setQuantity] = useState(1);
+
+  useEffect(() => {
+    api(`/api/products/${id}`).then(setProduct).catch(fail);
+  }, [id]);
+
+  if (!product) return null;
+  const count = Math.max(1, Math.floor(quantity) || 1);
+
+  const add = () => {
+    addToCart(product, count);
+    notify(`${product.name} ${count}개를 장바구니에 담았습니다.`);
+  };
+  const buyNow = (e) => {
+    e.preventDefault();
+    addToCart(product, count);
+    location.hash = 'cart';
+  };
+
+  return (
+    <section>
+      <a href="#">목록으로</a>
+      <div className="detail">
+        <Photo product={product} />
+        <div>
+          <a className="store" href={`#store/${product.sellerId}`}>{product.storeName}</a>
+          <h2>{product.name}</h2>
+          <p className="price">{won(product.price)}</p>
+          <dl>
+            <dt>재고</dt><dd>{product.stock}개</dd>
+            <dt>상태</dt><dd>{PRODUCT_STATUS[product.status] ?? product.status}</dd>
+          </dl>
+          {role === 'BUYER' && product.status === 'ON_SALE' && (
+            <form onSubmit={buyNow}>
+              <div className="stepper">
+                <button type="button" aria-label="수량 줄이기" onClick={() => setQuantity(Math.max(1, count - 1))}>-</button>
+                <input type="number" min={1} value={quantity} aria-label="수량" onChange={(e) => setQuantity(e.target.value)} required />
+                <button type="button" aria-label="수량 늘리기" onClick={() => setQuantity(count + 1)}>+</button>
+              </div>
+              <p className="sum">총 상품금액 <strong>{won(product.price * count)}</strong></p>
+              <div className="buy">
+                <button type="button" className="big" onClick={add}>장바구니</button>
+                <button className="primary big">바로 구매</button>
+              </div>
+            </form>
+          )}
+          {!role && <p><a href="#login">로그인</a> 후 구매할 수 있습니다.</p>}
+        </div>
+      </div>
+      {product.description && (
+        <>
+          <h3 className="tab">상품 설명</h3>
+          <p className="description">{product.description}</p>
+        </>
+      )}
     </section>
   );
 }
@@ -78,6 +133,7 @@ export function Products({ role, run, fail, notify, addToCart }) {
 export function Cart({ token, run, notify, cart, setCart }) {
   const [busy, setBusy] = useState(false);
   const total = cart.reduce((sum, i) => sum + i.price * i.quantity, 0);
+  const stores = Object.entries(Object.groupBy(cart, (i) => i.storeName ?? '가게'));
 
   const change = (id, quantity) =>
     setCart(cart.map((i) => (i.id === id ? { ...i, quantity: Math.max(1, Math.floor(quantity) || 1) } : i)));
@@ -88,45 +144,81 @@ export function Cart({ token, run, notify, cart, setCart }) {
     run(async () => {
     setBusy(true);
     try {
+      // 재고를 잡고 금액을 대조해야 해서 주문을 먼저 만들고 바로 결제창을 연다
       const res = await api('/api/orders', {
         method: 'POST', token, body: { items: cart.map((i) => ({ productId: i.id, quantity: i.quantity })), shipping },
       });
+      if (!CAN_PAY) {
+        setCart([]);
+        location.hash = 'orders';
+        notify(`주문 ${res.id}번이 접수되었습니다.`);
+        return;
+      }
+      const name = cart.length > 1 ? `${cart[0].name} 외 ${cart.length - 1}건` : cart[0].name;
+      let response;
+      try {
+        response = await openPayment(res.id, name, res.totalAmount);
+      } catch (error) {
+        // 결제하지 않았으면 주문을 없던 일로 하고 장바구니는 남긴다. 취소가 실패해도 30분 뒤 자동 취소된다
+        await api(`/api/orders/${res.id}/cancel`, { method: 'POST', token }).catch(() => {});
+        throw error;
+      }
+      if (!response) return;
+      // 여기부터는 돈이 나갔을 수 있으므로 확인이 실패해도 주문을 취소하지 않는다
       setCart([]);
       location.hash = 'orders';
-      notify(`주문 ${res.id}번이 접수되었습니다. 결제를 진행해 주세요.`);
+      await confirmPayment(token, res.id, response.paymentId);
+      notify(`주문 ${res.id}번 결제가 완료되었습니다.`);
     } finally {
       setBusy(false);
     }
     });
   };
 
+  if (cart.length === 0) {
+    return (
+      <section>
+        <h2>장바구니</h2>
+        <p className="empty">장바구니가 비어 있습니다. <a href="#">상품 보러 가기</a></p>
+      </section>
+    );
+  }
+
   return (
     <section>
       <h2>장바구니</h2>
-      <Table head={['상품명', '가격', '수량', '금액', '']} rows={cart} empty="장바구니가 비어 있습니다.">
-        {(i) => (
-          <tr key={i.id}>
-            <td>{i.name}</td>
-            <td className="num">{won(i.price)}</td>
-            <td><input type="number" min={1} value={i.quantity} aria-label={`${i.name} 수량`} onChange={(e) => change(i.id, Number(e.target.value))} /></td>
-            <td className="num">{won(i.price * i.quantity)}</td>
-            <td><button onClick={() => setCart(cart.filter((c) => c.id !== i.id))}>삭제</button></td>
-          </tr>
-        )}
-      </Table>
-      {cart.length > 0 && (
-        <form onSubmit={order}>
-          <div className="total"><span>합계 <strong>{won(total)}</strong></span></div>
-          <h2>배송지</h2>
+      <form className="checkout" onSubmit={order}>
+        <div>
+          {stores.map(([store, items]) => (
+            <div className="vendor" key={store}>
+              <h3>{store}</h3>
+              <Table head={['상품명', '가격', '수량', '금액', '']} rows={items}>
+                {(i) => (
+                  <tr key={i.id}>
+                    <td>{i.name}</td>
+                    <td className="num">{won(i.price)}</td>
+                    <td><input type="number" min={1} value={i.quantity} aria-label={`${i.name} 수량`} onChange={(e) => change(i.id, Number(e.target.value))} /></td>
+                    <td className="num">{won(i.price * i.quantity)}</td>
+                    <td className="actions"><button type="button" onClick={() => setCart(cart.filter((c) => c.id !== i.id))}>삭제</button></td>
+                  </tr>
+                )}
+              </Table>
+            </div>
+          ))}
+          <h2 className="gap">배송지</h2>
           <div className="stack">
             <label>받는 사람<input name="recipient" maxLength={50} required /></label>
             <label>연락처<input name="phone" type="tel" pattern="[0-9\-]{9,20}" placeholder="010-0000-0000" required /></label>
             <label>주소<input name="address" maxLength={300} required /></label>
           </div>
-          <p className="note">연습용 서비스입니다. 실제 이름, 연락처, 주소는 넣지 마세요.</p>
-          <button className="primary" disabled={busy}>주문하기</button>
-        </form>
-      )}
+        </div>
+        <aside className="summary">
+          <h3>결제 금액</h3>
+          <p><span>가게 {stores.length}곳, 상품 {cart.length}종</span><span>{cart.reduce((n, i) => n + i.quantity, 0)}개</span></p>
+          <p className="grand"><span>합계</span><strong>{won(total)}</strong></p>
+          <button className="primary big" disabled={busy}>{CAN_PAY ? '결제하기' : '주문하기'}</button>
+        </aside>
+      </form>
     </section>
   );
 }
@@ -147,21 +239,11 @@ export function Orders({ token, run, fail, notify }) {
     }
   });
 
+  // 결제를 끝내지 못하고 남은 주문(창을 그냥 닫은 경우 등)을 다시 결제한다
   const pay = (o) => act(async () => {
-    const response = await PortOne.requestPayment({
-      storeId: STORE_ID,
-      channelKey: CHANNEL_KEY,
-      paymentId: `order-${o.id}-${Date.now()}`, // 서버가 이 형식으로 주문을 찾는다
-      orderName: o.items[0]?.productName ?? `주문 ${o.id}`,
-      totalAmount: o.totalAmount,
-      currency: 'KRW',
-      payMethod: 'CARD',
-      redirectUrl: window.location.origin, // 모바일은 화면이 넘어갔다 돌아온다. 그때는 웹훅이 반영한다
-    });
-    if (response?.code) throw new Error(response.message || '결제가 취소되었습니다');
+    const response = await openPayment(o.id, o.items[0]?.productName ?? `주문 ${o.id}`, o.totalAmount);
     if (!response) return;
-    // 금액과 상태는 서버가 PortOne에 다시 조회해서 확인한다
-    await api(`/api/orders/${o.id}/payments`, { method: 'POST', token, body: { paymentId: response.paymentId } });
+    await confirmPayment(token, o.id, response.paymentId);
     notify(`주문 ${o.id}번 결제가 완료되었습니다.`);
   });
 
@@ -233,7 +315,7 @@ export function Orders({ token, run, fail, notify }) {
               </span>
             )}
             <span>결제금액 <strong>{won(o.totalAmount)}</strong></span>
-            {o.status === 'CREATED' && STORE_ID && CHANNEL_KEY && (
+            {o.status === 'CREATED' && CAN_PAY && (
               <button className="primary" disabled={busy} onClick={() => pay(o)}>결제하기</button>
             )}
           </div>
@@ -241,7 +323,7 @@ export function Orders({ token, run, fail, notify }) {
       ))}
       <Pager {...list} />
       {list.rows?.some((o) => o.status === 'CREATED') && (
-        <p className="note">결제하지 않은 주문은 30분 뒤 자동 취소됩니다. 결제는 테스트 모드입니다.</p>
+        <p className="note">결제를 마치지 못한 주문은 30분 뒤 자동 취소됩니다.</p>
       )}
     </section>
   );

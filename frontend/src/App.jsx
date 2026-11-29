@@ -2,20 +2,28 @@ import { useEffect, useState } from 'react';
 import { Admin, Login, MyPage } from './Account.jsx';
 import { api } from './common.jsx';
 import { SellerProducts, SellerSales, Settlements } from './Seller.jsx';
-import { Cart, Orders, Products } from './Shop.jsx';
+import { Cart, Orders, ProductDetail, Products } from './Shop.jsx';
 
-// 화면 이름은 주소의 # 뒤에 둔다. 라우터 없이도 뒤로가기와 새로고침이 된다
+// 화면 이름은 주소의 # 뒤에 둔다. 라우터 없이도 뒤로가기와 새로고침이 된다 (#product/3, #search/컵)
 const MENU = {
-  BUYER: [['', '상품'], ['cart', '장바구니'], ['orders', '주문내역'], ['mypage', '내 정보']],
-  SELLER: [['', '상품'], ['seller-products', '상품관리'], ['sales', '판매내역'], ['settlements', '정산내역'], ['mypage', '내 정보']],
-  ADMIN: [['', '상품'], ['admin', '정산 관리'], ['mypage', '내 정보']],
+  BUYER: [['', '전체 상품'], ['orders', '주문내역']],
+  SELLER: [['', '전체 상품'], ['seller-products', '상품관리'], ['sales', '판매내역'], ['settlements', '정산내역']],
+  ADMIN: [['', '전체 상품'], ['admin', '정산 관리']],
 };
-const GUEST_MENU = [['', '상품'], ['login', '로그인']];
+
+function parseHash() {
+  const [route, ...rest] = location.hash.slice(1).split('/');
+  try {
+    return { route, param: decodeURIComponent(rest.join('/')) };
+  } catch {
+    return { route: '', param: '' };
+  }
+}
 
 export default function App() {
   const [token, setToken] = useState(() => sessionStorage.getItem('token'));
   const [role, setRole] = useState(null);
-  const [view, setView] = useState(() => location.hash.slice(1));
+  const [{ route, param }, setView] = useState(parseHash);
   const [message, setMessage] = useState(null);
   const [cart, setCart] = useState(() => JSON.parse(sessionStorage.getItem('cart') ?? '[]'));
 
@@ -45,7 +53,10 @@ export default function App() {
   };
 
   useEffect(() => {
-    const onHash = () => setView(location.hash.slice(1));
+    const onHash = () => {
+      setView(parseHash());
+      window.scrollTo(0, 0);
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
@@ -58,15 +69,31 @@ export default function App() {
     const found = items.find((i) => i.id === product.id);
     return found
       ? items.map((i) => (i === found ? { ...i, quantity: i.quantity + quantity } : i))
-      : [...items, { id: product.id, name: product.name, price: product.price, quantity }];
+      : [...items, { id: product.id, name: product.name, price: product.price, storeName: product.storeName, quantity }];
   });
 
-  const menu = token ? MENU[role] ?? [] : GUEST_MENU;
-  const current = menu.some(([key]) => key === view) ? view : ''; // 권한 없는 화면은 상품 목록으로
+  const menu = token ? MENU[role] ?? [] : [['', '전체 상품']];
+  const allowed = [
+    ...menu.map(([key]) => key), 'product', 'search', 'store',
+    ...(token ? ['mypage'] : ['login']),
+    ...(role === 'BUYER' ? ['cart'] : []),
+  ];
+  const current = allowed.includes(route) ? route : ''; // 권한 없는 화면은 상품 목록으로
   const shared = { token, role, run, fail, notify, login };
+  const clear = () => setMessage(null);
+
+  const search = (e) => {
+    e.preventDefault();
+    const q = new FormData(e.target).get('q').trim();
+    clear();
+    location.hash = q ? `search/${encodeURIComponent(q)}` : '';
+  };
 
   const screen = {
-    '': <Products {...shared} addToCart={addToCart} />,
+    '': <Products key="" {...shared} />,
+    store: <Products key={`store-${param}`} seller={Number(param)} {...shared} />,
+    search: <Products key={param} q={param} {...shared} />,
+    product: <ProductDetail key={param} id={Number(param)} {...shared} addToCart={addToCart} />,
     login: <Login {...shared} />,
     cart: <Cart {...shared} cart={cart} setCart={setCart} />,
     orders: <Orders {...shared} />,
@@ -80,22 +107,41 @@ export default function App() {
   return (
     <>
       <header>
-        <div className="wrap">
-          <a className="logo" href="#">market</a>
+        <div className="wrap bar">
+          <a className="logo" href="#" onClick={clear}>셈마켓</a>
           <nav>
             {menu.map(([key, label]) => (
-              <a key={key} href={`#${key}`} aria-current={current === key ? 'page' : undefined} onClick={() => setMessage(null)}>
-                {label}{key === 'cart' && cart.length > 0 && ` (${cart.length})`}
-              </a>
+              <a key={key} href={`#${key}`} aria-current={current === key ? 'page' : undefined} onClick={clear}>{label}</a>
             ))}
-            {token && <button className="link" onClick={() => { login(null); setMessage(null); location.hash = ''; }}>로그아웃</button>}
           </nav>
+          <form className="search" onSubmit={search} role="search">
+            <input key={current === 'search' ? param : ''} name="q" type="search" maxLength={100} defaultValue={current === 'search' ? param : ''} placeholder="상품 검색" aria-label="상품 검색" />
+          </form>
+          <div className="account">
+            {token ? (
+              <>
+                <a href="#mypage" onClick={clear}>내 정보</a>
+                <button className="link" onClick={() => { login(null); clear(); location.hash = ''; }}>로그아웃</button>
+              </>
+            ) : (
+              <a href="#login" onClick={clear}>로그인</a>
+            )}
+            {(!token || role === 'BUYER') && (
+              <a href={token ? '#cart' : '#login'} className="cart-link" onClick={clear}>장바구니 {cart.length}</a>
+            )}
+          </div>
         </div>
       </header>
       <main className="wrap">
         {message && <p className={message.error ? 'message error' : 'message'} role="status">{message.text}</p>}
         {screen}
       </main>
+      <footer>
+        <div className="wrap">
+          <strong>셈마켓</strong>
+          <p>작은 가게들이 모인 마켓</p>
+        </div>
+      </footer>
     </>
   );
 }

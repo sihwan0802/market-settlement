@@ -38,7 +38,6 @@ export function Login({ run, login }) {
         <button className="primary">{signup ? '가입하기' : '로그인'}</button>
       </form>
       <p><button className="link" onClick={() => setSignup(!signup)}>{signup ? '로그인' : '회원가입'}</button></p>
-      <p className="note">연습용 서비스입니다. 실제로 쓰는 비밀번호는 넣지 마세요.</p>
     </section>
   );
 }

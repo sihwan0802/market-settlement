@@ -117,11 +117,11 @@ curl -s localhost/actuator/health
 ## DB 백업과 복원
 `deploy/backup.sh`가 배포 직전과 매일 04:00 UTC(한국 13:00)에 `/home/ubuntu/backups`에 `pg_dump` 압축 파일을 만들고 7일 지난 것은 지운다. 그 시각에 서버가 꺼져 있으면 건너뛴다. 로그는 `/var/log/market-backup.log`.
 
-복원(서버에서 root 권한, 앱을 멈춘 상태로, 빈 DB에):
+복원(백업 파일은 root만 읽으므로 `sudo -i`로 들어간 뒤, 앱을 멈추고 DB를 새로 만들어 넣는다):
 ```bash
 cd /home/ubuntu/market && docker compose stop app
-docker compose exec -T postgres sh -c "dropdb -U $POSTGRES_USER $POSTGRES_DB && createdb -U $POSTGRES_USER $POSTGRES_DB"
-gunzip -c /home/ubuntu/backups/<파일>.sql.gz | docker compose exec -T postgres sh -c "psql -q -v ON_ERROR_STOP=1 -U $POSTGRES_USER $POSTGRES_DB"
+docker compose exec -T postgres sh -c 'dropdb -U $POSTGRES_USER $POSTGRES_DB && createdb -U $POSTGRES_USER $POSTGRES_DB'
+gunzip -c /home/ubuntu/backups/<파일>.sql.gz | docker compose exec -T postgres sh -c 'psql -q -v ON_ERROR_STOP=1 -U $POSTGRES_USER $POSTGRES_DB'
 docker compose up -d app
 ```
 `dropdb`는 지금 DB를 지운다. 먼저 `bash deploy/backup.sh`로 현재 상태를 남긴다.

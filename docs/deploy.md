@@ -71,6 +71,9 @@ scp -i C:\Users\chasi\.ssh\market_key.pem deploy\Caddyfile ubuntu@<탄력적IP>:
 ```
 이후 서버에서 `cd ~/market && docker compose up -d --pull never`.
 
+### 화면과 결제창
+배포 워크플로가 `frontend`를 빌드해 앱 이미지에 넣으므로 `http://<탄력적IP>/`에서 바로 열린다. 결제 버튼을 보이려면 GitHub 저장소 Settings → Secrets and variables → Actions → **Variables**에 `PORTONE_STORE_ID`(콘솔의 상점 아이디 `store-...`), `PORTONE_CHANNEL_KEY`(채널 키 `channel-key-...`)를 넣고 다시 배포한다. 둘 다 브라우저에 노출되는 공개 값이다. HTTPS가 없는 동안은 비밀번호가 평문으로 오가므로 연습용 계정만 쓴다.
+
 ## 3. 비밀값 (서버에서, 처음 한 번)
 ```bash
 cd ~/market

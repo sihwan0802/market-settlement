@@ -4,7 +4,7 @@
 
 소규모 마켓플레이스의 **주문·결제·환불·판매자 정산** 백엔드. 기획부터 배포·모니터링·부하 측정까지 혼자 만든 1인 프로젝트다.
 
-> 상태: 백엔드, 배포(자동), 모니터링, 성능 측정까지 구현. React 화면은 아직 없다(보완 계획은 [GitHub Issues](https://github.com/sihwan0802/market-settlement/issues) 참고).
+> 상태: 백엔드, 배포(자동), 모니터링, 성능 측정, 최소 React 화면까지 구현(보완 계획은 [GitHub Issues](https://github.com/sihwan0802/market-settlement/issues) 참고).
 
 ## 해결하려는 문제
 엑셀과 수작업으로 정산하던 소규모 마켓에서 생기는 문제([AS-IS](docs/AS-IS.md))를 코드로 푼다.
@@ -80,6 +80,7 @@ erDiagram
 | 영역 | 선택 |
 | --- | --- |
 | Backend | Java 21, Spring Boot 4, MyBatis, Flyway |
+| Frontend | React, Vite (최소 화면. 빌드 결과를 앱이 함께 내보낸다) |
 | DB / Cache | PostgreSQL 17, Redis 7 |
 | 결제 | PortOne (테스트 모드) |
 | Infra | Docker, GitHub Actions, AWS EC2, Caddy, GHCR, SSM |
@@ -93,6 +94,7 @@ erDiagram
 | 상품 (판매자 쓰기, 조회는 공개) | `POST /api/products`, `GET /api/products`, `GET /api/products/{id}`, `PUT`, `DELETE` |
 | 주문 (구매자) | `POST /api/orders`, `GET /api/orders`, `GET /api/orders/{id}`, 판매자 주문 `GET /api/seller/orders` |
 | 결제·환불 | `POST /api/orders/{orderId}/payments`, `POST /api/orders/{orderId}/refunds`, PortOne 웹훅 `POST /api/webhooks/portone` |
+| 정산 (판매자 본인) | `GET /api/seller/settlements` |
 | 정산 (관리자) | `POST /api/admin/settlements`, `POST /api/admin/settlements/daily`, `GET /api/admin/settlements/missing`, `GET /api/admin/settlements/inconsistent` |
 
 ## 실행 방법
@@ -117,6 +119,14 @@ curl -X POST localhost:8080/api/auth/login -H 'Content-Type: application/json' \
 cd backend && ./gradlew test     # Testcontainers가 PostgreSQL, Redis를 띄운다 (Docker 필요)
 ```
 
+화면은 배포 때 빌드해 앱에 넣는다. 로컬에서는 백엔드를 띄운 채 화면 개발 서버를 따로 실행한다.
+
+```bash
+cd frontend && npm ci && npm run dev   # http://localhost:5173, /api 는 8080으로 넘긴다
+```
+
+결제 버튼은 `frontend/.env.example`을 `.env.local`로 복사해 PortOne 상점 아이디와 채널 키를 채우면 보인다.
+
 부하 측정(시드 데이터, k6 시나리오)은 [docs/performance.md](docs/performance.md)의 "재현 방법", 서버 배포는 [docs/deploy.md](docs/deploy.md).
 
 ## 문서
@@ -132,5 +142,5 @@ cd backend && ./gradlew test     # Testcontainers가 PostgreSQL, Redis를 띄운
 | --- | --- | --- |
 | 1 | 도메인·ERD·핵심 API·Docker Compose | 완료 |
 | 2 | 결제·환불·정산 배치·시드 데이터·k6 측정·Redis | 완료 |
-| 3 | AWS 배포·CI/CD·모니터링·전후 측정·문서 | 완료 (React 화면은 미구현) |
+| 3 | AWS 배포·CI/CD·모니터링·전후 측정·문서 | 완료 |
 | 4 | 보완: 결제·정산 안정성, 보안, Redis, 조회 개선 | 진행 중 ([M4 이슈](https://github.com/sihwan0802/market-settlement/milestone/5)) |

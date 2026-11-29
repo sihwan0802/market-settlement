@@ -128,6 +128,19 @@ class ProductIntegrationTest {
     }
 
     @Test
+    void store_page_lists_that_sellers_products_with_store_name() throws Exception {
+        long id = createProduct(signupAndLogin("SELLER"), "가게 상품", 1);
+        createProduct(signupAndLogin("SELLER"), "다른 가게 상품", 1);
+        long sellerId = json.readTree(mvc.perform(get("/api/products/" + id)).andReturn().getResponse().getContentAsString())
+                .get("sellerId").asLong();
+
+        mvc.perform(get("/api/products").param("seller", String.valueOf(sellerId)))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(id))
+                .andExpect(jsonPath("$[0].storeName").value("가게"));
+    }
+
+    @Test
     void owner_updates_price_and_stock() throws Exception {
         String seller = signupAndLogin("SELLER");
         long id = createProduct(seller, "머그컵", 5);

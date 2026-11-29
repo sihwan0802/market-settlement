@@ -62,7 +62,7 @@ public interface OrderMapper {
     void increaseStock(@Param("productId") long productId, @Param("qty") int qty);
 
     @Select("SELECT id, status, total_amount, ordered_at, recipient, phone, address FROM orders WHERE buyer_id = #{buyerId} "
-            + "ORDER BY ordered_at DESC, id DESC LIMIT #{limit} OFFSET #{offset}")
+            + "AND status != 'CANCELED' ORDER BY ordered_at DESC, id DESC LIMIT #{limit} OFFSET #{offset}")
     List<OrderDtos.OrderRow> findByBuyer(@Param("buyerId") long buyerId, @Param("limit") int limit,
                                          @Param("offset") int offset);
 

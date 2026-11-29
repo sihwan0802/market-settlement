@@ -42,9 +42,12 @@ public class ProductService {
         });
     }
 
-    public List<Product> list(String q, int page, int size) {
+    public List<Product> list(String q, Long sellerId, int page, int size) {
         int safePage = Math.max(page, 0);
         int safeSize = Math.min(Math.max(size, 1), 100);
+        if (sellerId != null) {
+            return products.findBySeller(sellerId, safeSize, safePage * safeSize); // 가게 페이지
+        }
         if (q != null && !q.isBlank()) {
             // 검색어는 종류가 많아 캐시하지 않는다. %와 _는 글자 그대로 찾는다
             String word = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");

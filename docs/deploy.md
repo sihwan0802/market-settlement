@@ -1,7 +1,7 @@
 # 배포 (AWS EC2)
 
 서울 리전 EC2(Ubuntu 24.04, t3.small) 한 대에 Caddy(프록시), 앱, PostgreSQL, Redis를 compose로 올린다.
-도메인이 생기면 `deploy/Caddyfile`의 `:80`을 도메인으로 바꿔 HTTPS를 켠다. DB를 RDS로 옮길 때는 `.env`에 `DB_URL`만 지정한다.
+HTTPS는 서버 `.env`의 `SITE_ADDRESS`에 도메인을 넣어 켠다(아래 "HTTPS"). DB는 비용 때문에 RDS 대신 컨테이너를 쓰고 매일 백업한다. RDS로 옮길 때는 `.env`에 `DB_URL`만 지정한다.
 
 보안 그룹: 22번은 내 IP만, 80, 443은 전체. 5432, 6379는 열지 않는다.
 
@@ -105,6 +105,28 @@ curl -s localhost/actuator/health
 내 PC 브라우저에서 `http://<탄력적IP>/actuator/health`가 `{"status":"UP"...}`이면 성공이다. 이 주소가 열리면 보안 그룹 80번도 확인된 것이다.
 
 서버 안의 `curl localhost/...`는 서버에서만 쓴다. PC의 PowerShell에서는 `curl`이 `Invoke-WebRequest`다.
+
+## HTTPS (DuckDNS)
+1. [duckdns.org](https://www.duckdns.org)에 로그인해 하위 도메인을 만들고 current ip에 탄력적 IP를 넣는다. 보안 그룹은 80, 443이 열려 있어야 한다
+2. 서버 `~/market/.env`에 `SITE_ADDRESS=이름.duckdns.org`를 넣고 `docker compose up -d caddy`. Caddy가 인증서를 자동으로 받고(갱신도 자동) HTTP는 HTTPS로 넘긴다
+3. `https://이름.duckdns.org/actuator/health`를 확인한다. 안 되면 `docker compose logs caddy`
+4. PortOne 콘솔의 웹훅 URL을 `https://이름.duckdns.org/api/webhooks/portone`으로 바꾸고 호출 테스트를 한다
+
+도메인을 켜면 IP 주소로 접속하는 것은 더 이상 되지 않는다. 비우면 HTTP만 여는 이전 동작으로 돌아간다.
+
+## DB 백업과 복원
+`deploy/backup.sh`가 배포 직전과 매일 04:00 UTC(한국 13:00)에 `/home/ubuntu/backups`에 `pg_dump` 압축 파일을 만들고 7일 지난 것은 지운다. 그 시각에 서버가 꺼져 있으면 건너뛴다. 로그는 `/var/log/market-backup.log`.
+
+복원(서버에서 root 권한, 앱을 멈춘 상태로, 빈 DB에):
+```bash
+cd /home/ubuntu/market && docker compose stop app
+docker compose exec -T postgres sh -c "dropdb -U $POSTGRES_USER $POSTGRES_DB && createdb -U $POSTGRES_USER $POSTGRES_DB"
+gunzip -c /home/ubuntu/backups/<파일>.sql.gz | docker compose exec -T postgres sh -c "psql -q -v ON_ERROR_STOP=1 -U $POSTGRES_USER $POSTGRES_DB"
+docker compose up -d app
+```
+`dropdb`는 지금 DB를 지운다. 먼저 `bash deploy/backup.sh`로 현재 상태를 남긴다.
+
+한계: 백업이 같은 서버 디스크에 있어서 인스턴스를 잃으면 함께 사라진다. S3로 복사하거나 RDS 자동 백업을 쓰는 것이 다음 단계다.
 
 ## 5. 정리
 인스턴스를 지울 때는 탄력적 IP도 릴리스한다(연결 안 된 IP는 요금 발생).

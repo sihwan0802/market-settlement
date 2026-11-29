@@ -91,6 +91,28 @@ class ProductIntegrationTest {
     }
 
     @Test
+    void description_and_image_are_saved_kept_and_validated() throws Exception {
+        String seller = signupAndLogin("SELLER");
+        String res = mvc.perform(post("/api/products").header("Authorization", seller)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"설명 상품\",\"price\":1000,\"stock\":1,\"flashSale\":false,"
+                                + "\"description\":\"면 100%\",\"imageUrl\":\"https://example.com/a.jpg\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long id = json.readTree(res).get("id").asLong();
+
+        mvc.perform(put("/api/products/" + id).header("Authorization", seller)
+                        .contentType(MediaType.APPLICATION_JSON).content(updateBody("설명 상품", 1, "ON_SALE")))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/products/" + id))
+                .andExpect(jsonPath("$.description").value("면 100%"))
+                .andExpect(jsonPath("$.imageUrl").value("https://example.com/a.jpg"));
+        mvc.perform(post("/api/products").header("Authorization", seller)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"x\",\"price\":1,\"stock\":1,\"flashSale\":false,\"imageUrl\":\"javascript:alert(1)\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void owner_updates_price_and_stock() throws Exception {
         String seller = signupAndLogin("SELLER");
         long id = createProduct(seller, "머그컵", 5);

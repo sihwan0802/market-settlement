@@ -25,7 +25,8 @@ public class ProductService {
     @Transactional
     public long create(long memberId, CreateRequest req) {
         long sellerId = sellerId(memberId);
-        long id = products.insertProduct(sellerId, req.name(), req.price(), req.flashSale());
+        long id = products.insertProduct(sellerId, req.name(), req.price(), req.flashSale(),
+                req.description(), req.imageUrl());
         products.insertInventory(id, req.stock());
         cache.evictAfterCommit(id);
         return id;
@@ -60,7 +61,7 @@ public class ProductService {
     @Transactional
     public void update(long memberId, long id, UpdateRequest req) {
         owned(memberId, id);
-        products.updateProduct(id, req.name(), req.price(), req.status());
+        products.updateProduct(id, req.name(), req.price(), req.status(), req.description(), req.imageUrl());
         products.updateStock(id, req.stock());
         cache.evictAfterCommit(id);
         reservation.invalidateAfterCommit(id);

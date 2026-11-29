@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, dateTime, ORDER_STATUS, Pager, PRODUCT_STATUS, Table, usePage, won } from './common.jsx';
+import { api, dateTime, DELIVERY_STATUS, ORDER_STATUS, Pager, PRODUCT_STATUS, Table, usePage, won } from './common.jsx';
 
 export function SellerProducts({ token, run, fail, notify }) {
   const list = usePage('/api/seller/products', { token, fail });
@@ -12,7 +12,7 @@ export function SellerProducts({ token, run, fail, notify }) {
     const f = Object.fromEntries(new FormData(form));
     run(async () => {
       await api('/api/products', {
-        method: 'POST', token, body: { name: f.name, price: Number(f.price), stock: Number(f.stock), flashSale: false },
+        method: 'POST', token, body: { ...f, price: Number(f.price), stock: Number(f.stock), flashSale: false },
       });
       form.reset();
       list.setPage(0);
@@ -24,9 +24,9 @@ export function SellerProducts({ token, run, fail, notify }) {
   const save = (e) => {
     e.preventDefault();
     run(async () => {
-      const { id, name, price, stock, status } = editing;
+      const { id, name, price, stock, status, description, imageUrl } = editing;
       await api(`/api/products/${id}`, {
-        method: 'PUT', token, body: { name, price: Number(price), stock: Number(stock), status },
+        method: 'PUT', token, body: { name, price: Number(price), stock: Number(stock), status, description, imageUrl },
       });
       setEditing(null);
       list.reload();
@@ -54,6 +54,8 @@ export function SellerProducts({ token, run, fail, notify }) {
           <label>상품명<input name="name" maxLength={200} required /></label>
           <label>가격<input name="price" type="number" min={0} required /></label>
           <label>재고<input name="stock" type="number" min={0} required /></label>
+          <label className="full">이미지 주소 (선택)<input name="imageUrl" type="url" maxLength={500} placeholder="https://" /></label>
+          <label className="full">설명 (선택)<textarea name="description" maxLength={2000} rows={4} /></label>
           <button className="primary">등록</button>
         </form>
       </section>
@@ -63,7 +65,12 @@ export function SellerProducts({ token, run, fail, notify }) {
         <Table head={['상품명', '가격', '재고', '상태', '']} rows={list.rows} empty="등록한 상품이 없습니다.">
           {(p) => (editing?.id === p.id ? (
             <tr key={p.id}>
-              <td>{field('name', { maxLength: 200, 'aria-label': '상품명' })}</td>
+              <td>
+                {field('name', { maxLength: 200, 'aria-label': '상품명' })}
+                {field('imageUrl', { type: 'url', maxLength: 500, required: false, placeholder: '이미지 주소', 'aria-label': '이미지 주소' })}
+                <textarea form="edit" maxLength={2000} rows={3} placeholder="설명" aria-label="설명" value={editing.description}
+                  onChange={(e) => setEditing({ ...editing, description: e.target.value })} />
+              </td>
               <td>{field('price', { type: 'number', min: 0, 'aria-label': '가격' })}</td>
               <td>{field('stock', { type: 'number', min: 0, 'aria-label': '재고' })}</td>
               <td>
@@ -105,20 +112,41 @@ export function SellerProducts({ token, run, fail, notify }) {
   );
 }
 
-export function SellerSales({ token, fail }) {
+export function SellerSales({ token, run, fail, notify }) {
   const list = usePage('/api/seller/orders', { token, fail });
+
+  const ship = (e, itemId) => {
+    e.preventDefault();
+    const trackingNo = new FormData(e.target).get('trackingNo') || null;
+    run(async () => {
+      await api(`/api/seller/orders/items/${itemId}/ship`, { method: 'POST', token, body: { trackingNo } });
+      list.reload();
+      notify('발송 처리했습니다.');
+    });
+  };
+
   return (
     <section>
       <h2>판매내역</h2>
-      <Table head={['주문번호', '주문일시', '상품명', '수량', '금액', '주문상태']} rows={list.rows} empty="판매 내역이 없습니다.">
+      <Table head={['주문', '상품명', '수량', '금액', '배송지', '배송']} rows={list.rows} empty="판매 내역이 없습니다.">
         {(l) => (
           <tr key={l.itemId}>
-            <td>{l.orderId}</td>
-            <td>{dateTime(l.orderedAt)}</td>
+            <td>{l.orderId}번<br />{dateTime(l.orderedAt)}<br />{ORDER_STATUS[l.status] ?? l.status}</td>
             <td>{l.productName}</td>
             <td className="num">{l.quantity}</td>
             <td className="num">{won(l.amount)}</td>
-            <td>{ORDER_STATUS[l.status] ?? l.status}</td>
+            <td>{l.recipient ? <>{l.recipient}, {l.phone}<br />{l.address}</> : '없음'}</td>
+            <td>
+              {l.refunded && '환불'}
+              {!l.refunded && l.deliveryStatus !== 'READY' && DELIVERY_STATUS[l.deliveryStatus]}
+              {l.trackingNo && ` (${l.trackingNo})`}
+              {!l.refunded && l.deliveryStatus === 'READY' && l.recipient && (
+                <form className="inline" onSubmit={(e) => ship(e, l.itemId)}>
+                  <input name="trackingNo" maxLength={50} placeholder="송장번호(선택)" aria-label="송장번호" />
+                  <button>발송</button>
+                </form>
+              )}
+            </td>
           </tr>
         )}
       </Table>

@@ -4,7 +4,7 @@
 
 소규모 마켓플레이스의 **주문·결제·환불·판매자 정산** 백엔드. 기획부터 배포·모니터링·부하 측정까지 혼자 만든 1인 프로젝트다.
 
-> 상태: 백엔드, 배포(자동), 모니터링, 성능 측정, 최소 React 화면까지 구현(보완 계획은 [GitHub Issues](https://github.com/sihwan0802/market-settlement/issues) 참고).
+> 상태: 백엔드, 배포(자동), 모니터링, 성능 측정, React 화면(구매자, 판매자, 관리자)까지 구현(보완 계획은 [GitHub Issues](https://github.com/sihwan0802/market-settlement/issues) 참고).
 
 ## 해결하려는 문제
 엑셀과 수작업으로 정산하던 소규모 마켓에서 생기는 문제([AS-IS](docs/AS-IS.md))를 코드로 푼다.
@@ -80,7 +80,7 @@ erDiagram
 | 영역 | 선택 |
 | --- | --- |
 | Backend | Java 21, Spring Boot 4, MyBatis, Flyway |
-| Frontend | React, Vite (최소 화면. 빌드 결과를 앱이 함께 내보낸다) |
+| Frontend | React, Vite (빌드 결과를 앱이 함께 내보낸다) |
 | DB / Cache | PostgreSQL 17, Redis 7 |
 | 결제 | PortOne (테스트 모드) |
 | Infra | Docker, GitHub Actions, AWS EC2, Caddy, GHCR, SSM |
@@ -91,8 +91,9 @@ erDiagram
 | 영역 | 엔드포인트 |
 | --- | --- |
 | 인증·회원 | `POST /api/auth/signup`, `POST /api/auth/login`, `GET /api/me`, `PUT /api/me/password`, `POST /api/me/withdraw` |
-| 상품 (판매자 쓰기, 조회는 공개) | `POST /api/products`, `GET /api/products`, `GET /api/products/{id}`, `PUT`, `DELETE` |
-| 주문 (구매자) | `POST /api/orders`, `GET /api/orders`, `GET /api/orders/{id}`, 판매자 주문 `GET /api/seller/orders` |
+| 상품 (판매자 쓰기, 조회는 공개) | `POST /api/products`, `GET /api/products?q=`, `GET /api/products/{id}`, `PUT`, `DELETE`, 내 상품 `GET /api/seller/products` |
+| 주문 (구매자) | `POST /api/orders`, `GET /api/orders`, `GET /api/orders/{id}`, 결제 전 취소 `POST /api/orders/{id}/cancel`, 판매자 주문 `GET /api/seller/orders` |
+| 배송 | 발송 `POST /api/seller/orders/items/{itemId}/ship`, 수령확인 `POST /api/orders/{id}/items/{itemId}/receive` (발송한 항목은 바로 환불할 수 없다) |
 | 결제·환불 | `POST /api/orders/{orderId}/payments`, `POST /api/orders/{orderId}/refunds`, PortOne 웹훅 `POST /api/webhooks/portone` |
 | 정산 (판매자 본인) | `GET /api/seller/settlements` |
 | 정산 (관리자) | `POST /api/admin/settlements`, `POST /api/admin/settlements/daily`, `GET /api/admin/settlements/missing`, `GET /api/admin/settlements/inconsistent` |

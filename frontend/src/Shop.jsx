@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import * as PortOne from '@portone/browser-sdk/v2';
-import { api, dateTime, ORDER_STATUS, Pager, PRODUCT_STATUS, Table, usePage, won } from './common.jsx';
+import { api, dateTime, DELIVERY_STATUS, ORDER_STATUS, Pager, PRODUCT_STATUS, Table, usePage, won } from './common.jsx';
 
 // 상점 아이디와 채널 키는 브라우저에 노출되는 공개 값이다 (API 시크릿은 서버에만 있다)
 const STORE_ID = import.meta.env.VITE_PORTONE_STORE_ID;
 const CHANNEL_KEY = import.meta.env.VITE_PORTONE_CHANNEL_KEY;
 
 export function Products({ role, run, fail, notify, addToCart }) {
-  const list = usePage('/api/products', { fail });
+  const [q, setQ] = useState('');
+  const list = usePage(q ? `/api/products?q=${encodeURIComponent(q)}` : '/api/products', { fail });
   const [selected, setSelected] = useState(null);
   const [quantity, setQuantity] = useState(1);
 
@@ -15,6 +16,12 @@ export function Products({ role, run, fail, notify, addToCart }) {
     setQuantity(1);
     setSelected(await api(`/api/products/${id}`));
   });
+
+  const search = (e) => {
+    e.preventDefault();
+    list.setPage(0);
+    setQ(new FormData(e.target).get('q').trim());
+  };
 
   if (selected) {
     const add = (e) => {
@@ -26,6 +33,8 @@ export function Products({ role, run, fail, notify, addToCart }) {
       <section>
         <button className="link" onClick={() => setSelected(null)}>목록으로</button>
         <h2>{selected.name}</h2>
+        {selected.imageUrl && <img className="photo" src={selected.imageUrl} alt={selected.name} />}
+        {selected.description && <p className="description">{selected.description}</p>}
         <dl>
           <dt>가격</dt><dd>{won(selected.price)}</dd>
           <dt>재고</dt><dd>{selected.stock}개</dd>
@@ -45,10 +54,17 @@ export function Products({ role, run, fail, notify, addToCart }) {
   return (
     <section>
       <h2>상품</h2>
-      <Table head={['상품명', '가격', '상태']} rows={list.rows} empty="등록된 상품이 없습니다.">
+      <form className="inline search" onSubmit={search}>
+        <input name="q" type="search" maxLength={100} defaultValue={q} placeholder="상품명 검색" aria-label="상품명 검색" />
+        <button>검색</button>
+      </form>
+      <Table head={['상품명', '가격', '상태']} rows={list.rows} empty={q ? '검색 결과가 없습니다.' : '등록된 상품이 없습니다.'}>
         {(p) => (
           <tr key={p.id}>
-            <td><button className="link" onClick={() => open(p.id)}>{p.name}</button></td>
+            <td>
+              {p.imageUrl && <img className="thumb" src={p.imageUrl} alt="" />}
+              <button className="link" onClick={() => open(p.id)}>{p.name}</button>
+            </td>
             <td className="num">{won(p.price)}</td>
             <td>{PRODUCT_STATUS[p.status] ?? p.status}</td>
           </tr>
@@ -66,11 +82,14 @@ export function Cart({ token, run, notify, cart, setCart }) {
   const change = (id, quantity) =>
     setCart(cart.map((i) => (i.id === id ? { ...i, quantity: Math.max(1, Math.floor(quantity) || 1) } : i)));
 
-  const order = () => run(async () => {
+  const order = (e) => {
+    e.preventDefault();
+    const shipping = Object.fromEntries(new FormData(e.target));
+    run(async () => {
     setBusy(true);
     try {
       const res = await api('/api/orders', {
-        method: 'POST', token, body: { items: cart.map((i) => ({ productId: i.id, quantity: i.quantity })) },
+        method: 'POST', token, body: { items: cart.map((i) => ({ productId: i.id, quantity: i.quantity })), shipping },
       });
       setCart([]);
       location.hash = 'orders';
@@ -78,7 +97,8 @@ export function Cart({ token, run, notify, cart, setCart }) {
     } finally {
       setBusy(false);
     }
-  });
+    });
+  };
 
   return (
     <section>
@@ -95,10 +115,17 @@ export function Cart({ token, run, notify, cart, setCart }) {
         )}
       </Table>
       {cart.length > 0 && (
-        <div className="total">
-          <span>합계 <strong>{won(total)}</strong></span>
-          <button className="primary" disabled={busy} onClick={order}>주문하기</button>
-        </div>
+        <form onSubmit={order}>
+          <div className="total"><span>합계 <strong>{won(total)}</strong></span></div>
+          <h2>배송지</h2>
+          <div className="stack">
+            <label>받는 사람<input name="recipient" maxLength={50} required /></label>
+            <label>연락처<input name="phone" type="tel" pattern="[0-9\-]{9,20}" placeholder="010-0000-0000" required /></label>
+            <label>주소<input name="address" maxLength={300} required /></label>
+          </div>
+          <p className="note">연습용 서비스입니다. 실제 이름, 연락처, 주소는 넣지 마세요.</p>
+          <button className="primary" disabled={busy}>주문하기</button>
+        </form>
       )}
     </section>
   );
@@ -108,6 +135,7 @@ export function Orders({ token, run, fail, notify }) {
   const list = usePage('/api/orders', { token, fail });
   const [busy, setBusy] = useState(false);
   const [refunding, setRefunding] = useState(null); // 환불 확인 중인 주문 항목 id
+  const [canceling, setCanceling] = useState(null); // 취소 확인 중인 주문 id
 
   const act = (task) => run(async () => {
     setBusy(true);
@@ -143,7 +171,19 @@ export function Orders({ token, run, fail, notify }) {
     notify('환불이 처리되었습니다.');
   });
 
-  const canRefund = (o, i) => (o.status === 'PAID' || o.status === 'PARTIAL_REFUNDED') && !i.refunded;
+  const cancel = (orderId) => act(async () => {
+    setCanceling(null);
+    await api(`/api/orders/${orderId}/cancel`, { method: 'POST', token });
+    notify('주문을 취소했습니다.');
+  });
+
+  const receive = (orderId, itemId) => act(async () => {
+    await api(`/api/orders/${orderId}/items/${itemId}/receive`, { method: 'POST', token });
+    notify('수령확인했습니다.');
+  });
+
+  const paid = (o) => o.status === 'PAID' || o.status === 'PARTIAL_REFUNDED';
+  const canRefund = (o, i) => paid(o) && !i.refunded && i.deliveryStatus === 'READY';
 
   return (
     <section>
@@ -162,8 +202,13 @@ export function Orders({ token, run, fail, notify }) {
                   <td>{i.productName}</td>
                   <td className="num">{i.quantity}개</td>
                   <td className="num">{won(i.amount)}</td>
+                  <td>
+                    {paid(o) && !i.refunded && DELIVERY_STATUS[i.deliveryStatus]}
+                    {i.trackingNo && ` (송장 ${i.trackingNo})`}
+                  </td>
                   <td className="actions">
                     {i.refunded && '환불'}
+                    {i.deliveryStatus === 'SHIPPED' && <button disabled={busy} onClick={() => receive(o.id, i.id)}>수령확인</button>}
                     {canRefund(o, i) && refunding !== i.id && <button onClick={() => setRefunding(i.id)}>환불</button>}
                     {canRefund(o, i) && refunding === i.id && (
                       <>
@@ -177,7 +222,16 @@ export function Orders({ token, run, fail, notify }) {
               ))}
             </tbody>
           </table>
+          {o.recipient && <p className="note">배송지: {o.recipient}, {o.phone}, {o.address}</p>}
           <div className="total">
+            {o.status === 'CREATED' && canceling !== o.id && <button onClick={() => setCanceling(o.id)}>주문취소</button>}
+            {o.status === 'CREATED' && canceling === o.id && (
+              <span className="actions">
+                취소할까요?
+                <button disabled={busy} onClick={() => cancel(o.id)}>확인</button>
+                <button onClick={() => setCanceling(null)}>아니오</button>
+              </span>
+            )}
             <span>결제금액 <strong>{won(o.totalAmount)}</strong></span>
             {o.status === 'CREATED' && STORE_ID && CHANNEL_KEY && (
               <button className="primary" disabled={busy} onClick={() => pay(o)}>결제하기</button>

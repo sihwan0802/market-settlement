@@ -13,6 +13,7 @@ export const ORDER_STATUS = {
   REFUNDED: '환불완료',
 };
 export const PRODUCT_STATUS = { ON_SALE: '판매중', SOLD_OUT: '품절' };
+export const DELIVERY_STATUS = { READY: '배송준비', SHIPPED: '배송중', DELIVERED: '수령완료' };
 
 export async function api(path, { method = 'GET', body, token } = {}) {
   const res = await fetch(path, {
@@ -42,7 +43,7 @@ export function usePage(path, { token, fail }) {
 
   useEffect(() => {
     let stale = false;
-    api(`${path}?page=${page}&size=${PAGE_SIZE}`, { token })
+    api(`${path}${path.includes('?') ? '&' : '?'}page=${page}&size=${PAGE_SIZE}`, { token })
       .then((data) => !stale && setRows(data))
       .catch(fail);
     return () => { stale = true; };

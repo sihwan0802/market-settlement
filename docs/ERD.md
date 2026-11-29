@@ -55,6 +55,8 @@ erDiagram
         bigint price
         varchar status "ON_SALE|SOLD_OUT|HIDDEN"
         boolean flash_sale "선착순 상품 여부"
+        varchar description
+        varchar image_url "외부 이미지 주소"
         timestamptz created_at
     }
     INVENTORY {
@@ -68,6 +70,9 @@ erDiagram
         varchar status
         bigint total_amount
         timestamptz ordered_at
+        varchar recipient "배송지, 탈퇴 때 비움"
+        varchar phone
+        varchar address
     }
     ORDER_ITEM {
         bigint id PK
@@ -77,6 +82,8 @@ erDiagram
         bigint unit_price
         int quantity
         bigint amount
+        varchar delivery_status "READY|SHIPPED|DELIVERED"
+        varchar tracking_no
     }
     PAYMENT {
         bigint id PK

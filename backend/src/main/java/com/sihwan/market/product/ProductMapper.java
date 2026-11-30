@@ -10,18 +10,20 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 public interface ProductMapper {
 
-    String COLUMNS = "p.id, p.seller_id, p.name, p.price, p.status, p.flash_sale, i.stock, p.description, p.image_url, s.store_name";
+    String COLUMNS = "p.id, p.seller_id, p.name, p.price, p.status, p.flash_sale, i.stock, p.description, p.image_url, s.store_name, p.category";
     String FROM = " FROM product p JOIN inventory i ON i.product_id = p.id JOIN seller s ON s.id = p.seller_id ";
 
     @Select("SELECT id FROM seller WHERE member_id = #{memberId}")
     Optional<Long> findSellerId(@Param("memberId") long memberId);
 
-    @Select("INSERT INTO product (seller_id, name, price, flash_sale, description, image_url) "
+    @Select("INSERT INTO product (seller_id, name, price, flash_sale, description, image_url, category) "
             + "VALUES (#{sellerId}, #{name}, #{price}, #{flashSale}, "
-            + "COALESCE(#{description,jdbcType=VARCHAR}, ''), COALESCE(#{imageUrl,jdbcType=VARCHAR}, '')) RETURNING id")
+            + "COALESCE(#{description,jdbcType=VARCHAR}, ''), COALESCE(#{imageUrl,jdbcType=VARCHAR}, ''), "
+            + "COALESCE(#{category,jdbcType=VARCHAR}, 'ETC')) RETURNING id")
     long insertProduct(@Param("sellerId") long sellerId, @Param("name") String name,
                        @Param("price") long price, @Param("flashSale") boolean flashSale,
-                       @Param("description") String description, @Param("imageUrl") String imageUrl);
+                       @Param("description") String description, @Param("imageUrl") String imageUrl,
+                       @Param("category") String category);
 
     @Update("INSERT INTO inventory (product_id, stock) VALUES (#{productId}, #{stock})")
     void insertInventory(@Param("productId") long productId, @Param("stock") int stock);
@@ -29,25 +31,30 @@ public interface ProductMapper {
     @Select("SELECT " + COLUMNS + FROM + "WHERE p.id = #{id}")
     Optional<Product> findById(@Param("id") long id);
 
-    @Select("SELECT " + COLUMNS + FROM
-            + "WHERE p.status <> 'HIDDEN' ORDER BY p.id DESC LIMIT #{size} OFFSET #{offset}")
-    List<Product> findVisible(@Param("size") int size, @Param("offset") int offset);
-
-    // ponytail: 앞뒤 와일드카드라 인덱스를 못 탄다. 상품이 많아지면 pg_trgm 인덱스
-    @Select("SELECT " + COLUMNS + FROM
-            + "WHERE p.status <> 'HIDDEN' AND p.name ILIKE #{pattern} ORDER BY p.id DESC LIMIT #{size} OFFSET #{offset}")
-    List<Product> search(@Param("pattern") String pattern, @Param("size") int size, @Param("offset") int offset);
-
-    @Select("SELECT " + COLUMNS + FROM
-            + "WHERE p.seller_id = #{sellerId} AND p.status <> 'HIDDEN' ORDER BY p.id DESC LIMIT #{size} OFFSET #{offset}")
-    List<Product> findBySeller(@Param("sellerId") long sellerId, @Param("size") int size, @Param("offset") int offset);
+    // ponytail: 검색은 앞뒤 와일드카드라 인덱스를 못 탄다. 상품이 많아지면 pg_trgm 인덱스
+    @Select("<script>SELECT " + COLUMNS + FROM + "WHERE p.status != 'HIDDEN' "
+            + "<if test='pattern != null'>AND p.name ILIKE #{pattern} </if>"
+            + "<if test='sellerId != null'>AND p.seller_id = #{sellerId} </if>"
+            + "<if test='category != null'>AND p.category = #{category} </if>"
+            + "<if test='minPrice != null'>AND p.price &gt;= #{minPrice} </if>"
+            + "<if test='maxPrice != null'>AND p.price &lt;= #{maxPrice} </if>"
+            + "ORDER BY <choose>"
+            + "<when test='sort.name() == \"PRICE_ASC\"'>p.price, </when>"
+            + "<when test='sort.name() == \"PRICE_DESC\"'>p.price DESC, </when>"
+            + "</choose> p.id DESC LIMIT #{size} OFFSET #{offset}</script>")
+    List<Product> findList(@Param("pattern") String pattern, @Param("sellerId") Long sellerId,
+                           @Param("category") String category, @Param("minPrice") Long minPrice,
+                           @Param("maxPrice") Long maxPrice, @Param("sort") ProductSort sort,
+                           @Param("size") int size, @Param("offset") int offset);
 
     @Update("UPDATE product SET name = #{name}, price = #{price}, status = #{status}, "
             + "description = COALESCE(#{description,jdbcType=VARCHAR}, description), "
-            + "image_url = COALESCE(#{imageUrl,jdbcType=VARCHAR}, image_url) WHERE id = #{id}")
+            + "image_url = COALESCE(#{imageUrl,jdbcType=VARCHAR}, image_url), "
+            + "category = COALESCE(#{category,jdbcType=VARCHAR}, category) WHERE id = #{id}")
     void updateProduct(@Param("id") long id, @Param("name") String name,
                        @Param("price") long price, @Param("status") String status,
-                       @Param("description") String description, @Param("imageUrl") String imageUrl);
+                       @Param("description") String description, @Param("imageUrl") String imageUrl,
+                       @Param("category") String category);
 
     @Update("UPDATE inventory SET stock = #{stock}, updated_at = now() WHERE product_id = #{productId}")
     void updateStock(@Param("productId") long productId, @Param("stock") int stock);

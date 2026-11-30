@@ -54,6 +54,11 @@ td textarea, td input + input { display: block; width: 100%; margin-top: 4px; bo
 
 .heading { margin-bottom: 28px; }
 .heading span { color: var(--sub); font-size: 0.87rem; }
+.categories { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-bottom: 16px; }
+.categories a { color: var(--sub); }
+.categories a[aria-current] { color: var(--ink); font-weight: 600; }
+.filters { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 24px; }
+.filters form.inline { align-items: center; }
 .grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 40px 20px; }
 .grid li { display: flex; flex-direction: column; align-items: flex-start; }
 .card, .thumb-box { display: block; width: 100%; }

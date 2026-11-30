@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import * as PortOne from '@portone/browser-sdk/v2';
-import { api, dateTime, DELIVERY_STATUS, ORDER_STATUS, Pager, PRODUCT_STATUS, Table, usePage, won } from './common.jsx';
+import { api, CATEGORY, dateTime, DELIVERY_STATUS, ORDER_STATUS, Pager, PRODUCT_STATUS, Table, usePage, won } from './common.jsx';
 
 // 상점 아이디와 채널 키는 브라우저에 노출되는 공개 값이다 (API 시크릿은 서버에만 있다)
 const STORE_ID = import.meta.env.VITE_PORTONE_STORE_ID;
@@ -64,17 +64,47 @@ function Photo({ product }) {
     : <span className="photo blank" aria-hidden="true">{product.name.slice(0, 1)}</span>;
 }
 
-export function Products({ q = '', seller, fail }) {
-  const path = seller ? `/api/products?seller=${seller}` : q ? `/api/products?q=${encodeURIComponent(q)}` : '/api/products';
-  const list = usePage(path, { fail });
-  const title = seller ? list.rows?.[0]?.storeName ?? '가게' : q ? `'${q}' 검색 결과` : '전체 상품';
-  const empty = seller ? '이 가게에는 상품이 없습니다.' : q ? '검색 결과가 없습니다.' : '등록된 상품이 없습니다.';
+export function Products({ q = '', seller, category, fail }) {
+  const [filter, setFilter] = useState({ sort: 'LATEST', minPrice: '', maxPrice: '' });
+  const params = new URLSearchParams(Object.entries({ q, seller, category, ...filter }).filter(([, v]) => v));
+  const list = usePage(`/api/products?${params}`, { fail });
+  const title = seller ? list.rows?.[0]?.storeName ?? '가게' : q ? `'${q}' 검색 결과` : CATEGORY[category] ?? '전체 상품';
+  const filtered = q || category || filter.minPrice || filter.maxPrice;
+  const empty = seller ? '이 가게에는 상품이 없습니다.' : filtered ? '조건에 맞는 상품이 없습니다.' : '등록된 상품이 없습니다.';
+  const change = (next) => {
+    setFilter({ ...filter, ...next });
+    list.setPage(0);
+  };
+  const applyPrice = (e) => {
+    e.preventDefault();
+    change(Object.fromEntries(new FormData(e.target)));
+  };
 
   return (
     <section>
       <div className="heading">
         {seller && <span>입점 가게</span>}
         <h1>{title}</h1>
+      </div>
+      {!seller && !q && (
+        <nav className="categories" aria-label="카테고리">
+          {[['', '전체'], ...Object.entries(CATEGORY)].map(([key, label]) => (
+            <a key={key} href={key ? `#category/${key}` : '#'} aria-current={(category ?? '') === key ? 'page' : undefined}>{label}</a>
+          ))}
+        </nav>
+      )}
+      <div className="filters">
+        <form className="inline" onSubmit={applyPrice}>
+          <input name="minPrice" type="number" min={0} placeholder="최저가" aria-label="최저가" />
+          <span>~</span>
+          <input name="maxPrice" type="number" min={0} placeholder="최고가" aria-label="최고가" />
+          <button>적용</button>
+        </form>
+        <select value={filter.sort} aria-label="정렬" onChange={(e) => change({ sort: e.target.value })}>
+          <option value="LATEST">최신순</option>
+          <option value="PRICE_ASC">낮은 가격순</option>
+          <option value="PRICE_DESC">높은 가격순</option>
+        </select>
       </div>
       {list.rows?.length === 0 && <p className="empty">{empty}</p>}
       <ul className="grid">

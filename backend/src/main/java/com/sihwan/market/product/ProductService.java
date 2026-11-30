@@ -26,7 +26,7 @@ public class ProductService {
     public long create(long memberId, CreateRequest req) {
         long sellerId = sellerId(memberId);
         long id = products.insertProduct(sellerId, req.name(), req.price(), req.flashSale(),
-                req.description(), req.imageUrl());
+                req.description(), req.imageUrl(), req.category());
         products.insertInventory(id, req.stock());
         cache.evictAfterCommit(id);
         return id;
@@ -42,34 +42,45 @@ public class ProductService {
         });
     }
 
-    public List<Product> list(String q, Long sellerId, int page, int size) {
+    public List<Product> list(String q, Long sellerId, String category, Long minPrice, Long maxPrice,
+                              ProductSort sort, int page, int size) {
         int safePage = Math.max(page, 0);
         int safeSize = Math.min(Math.max(size, 1), 100);
-        if (sellerId != null) {
-            return products.findBySeller(sellerId, safeSize, safePage * safeSize); // 가게 페이지
-        }
+        String pattern = null;
         if (q != null && !q.isBlank()) {
-            // 검색어는 종류가 많아 캐시하지 않는다. %와 _는 글자 그대로 찾는다
+            // %와 _는 글자 그대로 찾는다
             String word = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-            return products.search("%" + word + "%", safeSize, safePage * safeSize);
+            pattern = "%" + word + "%";
         }
-        return cache.getList(safePage, safeSize).orElseGet(() -> {
-            List<Product> list = products.findVisible(safeSize, safePage * safeSize);
+        // 조건 없는 첫 화면 목록만 캐시한다. 조건 조합은 종류가 많다
+        boolean plain = pattern == null && sellerId == null && category == null && minPrice == null
+                && maxPrice == null && sort == ProductSort.LATEST;
+        if (plain) {
+            var cached = cache.getList(safePage, safeSize);
+            if (cached.isPresent()) {
+                return cached.get();
+            }
+        }
+        List<Product> list = products.findList(pattern, sellerId, category, minPrice, maxPrice, sort,
+                safeSize, safePage * safeSize);
+        if (plain) {
             cache.putList(safePage, safeSize, list);
-            return list;
-        });
+        }
+        return list;
     }
 
     /** 판매자 본인의 상품. 재고를 바로 고쳐야 해서 캐시를 거치지 않는다. */
     public List<Product> mine(long memberId, int page, int size) {
         int safeSize = Math.min(Math.max(size, 1), 100);
-        return products.findBySeller(sellerId(memberId), safeSize, Math.max(page, 0) * safeSize);
+        return products.findList(null, sellerId(memberId), null, null, null, ProductSort.LATEST,
+                safeSize, Math.max(page, 0) * safeSize);
     }
 
     @Transactional
     public void update(long memberId, long id, UpdateRequest req) {
         owned(memberId, id);
-        products.updateProduct(id, req.name(), req.price(), req.status(), req.description(), req.imageUrl());
+        products.updateProduct(id, req.name(), req.price(), req.status(), req.description(), req.imageUrl(),
+                req.category());
         products.updateStock(id, req.stock());
         cache.evictAfterCommit(id);
         reservation.invalidateAfterCommit(id);

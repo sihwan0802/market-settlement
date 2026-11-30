@@ -141,6 +141,33 @@ class ProductIntegrationTest {
     }
 
     @Test
+    void filters_by_category_and_price_and_sorts_by_price() throws Exception {
+        String seller = signupAndLogin("SELLER");
+        String key = UUID.randomUUID().toString().substring(0, 8);
+        for (var item : new String[][] {{"FOOD", "3000"}, {"FOOD", "1000"}, {"LIVING", "2000"}}) {
+            mvc.perform(post("/api/products").header("Authorization", seller).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"name\":\"%s\",\"price\":%s,\"stock\":1,\"flashSale\":false,\"category\":\"%s\"}"
+                                    .formatted(key, item[1], item[0])))
+                    .andExpect(status().isCreated());
+        }
+
+        mvc.perform(get("/api/products").param("q", key).param("category", "FOOD").param("sort", "PRICE_ASC"))
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].price").value(1000))
+                .andExpect(jsonPath("$[0].category").value("FOOD"));
+        mvc.perform(get("/api/products").param("q", key).param("sort", "PRICE_DESC"))
+                .andExpect(jsonPath("$[0].price").value(3000));
+        mvc.perform(get("/api/products").param("q", key).param("minPrice", "2000").param("maxPrice", "2500"))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].category").value("LIVING"));
+        mvc.perform(get("/api/products").param("sort", "price; DROP TABLE product"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/products").header("Authorization", seller).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"x\",\"price\":1,\"stock\":1,\"flashSale\":false,\"category\":\"NOPE\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void owner_updates_price_and_stock() throws Exception {
         String seller = signupAndLogin("SELLER");
         long id = createProduct(seller, "머그컵", 5);

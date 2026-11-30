@@ -84,7 +84,7 @@ export default function App() {
 
   const menu = token ? MENU[role] ?? [] : [['', '전체 상품']];
   const allowed = [
-    ...menu.map(([key]) => key), 'product', 'search', 'store',
+    ...menu.map(([key]) => key), 'product', 'search', 'store', 'category',
     ...(token ? ['mypage'] : ['login']),
     ...(role === 'BUYER' ? ['cart'] : []),
   ];
@@ -103,6 +103,7 @@ export default function App() {
     '': <Products key="" {...shared} />,
     store: <Products key={`store-${param}`} seller={Number(param)} {...shared} />,
     search: <Products key={param} q={param} {...shared} />,
+    category: <Products key={`category-${param}`} category={param} {...shared} />,
     product: <ProductDetail key={param} id={Number(param)} {...shared} addToCart={addToCart} />,
     login: <Login {...shared} />,
     cart: <Cart {...shared} cart={cart} setCart={setCart} />,

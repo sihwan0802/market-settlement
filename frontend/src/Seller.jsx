@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, dateTime, DELIVERY_STATUS, ORDER_STATUS, Pager, PRODUCT_STATUS, SETTLEMENT_STATUS, Table, usePage, won } from './common.jsx';
+import { api, CATEGORY, dateTime, DELIVERY_STATUS, ORDER_STATUS, Pager, PRODUCT_STATUS, SETTLEMENT_STATUS, Table, usePage, won } from './common.jsx';
 
 export function SellerProducts({ token, run, fail, notify }) {
   const list = usePage('/api/seller/products', { token, fail });
@@ -24,9 +24,9 @@ export function SellerProducts({ token, run, fail, notify }) {
   const save = (e) => {
     e.preventDefault();
     run(async () => {
-      const { id, name, price, stock, status, description, imageUrl } = editing;
+      const { id, name, price, stock, status, description, imageUrl, category } = editing;
       await api(`/api/products/${id}`, {
-        method: 'PUT', token, body: { name, price: Number(price), stock: Number(stock), status, description, imageUrl },
+        method: 'PUT', token, body: { name, price: Number(price), stock: Number(stock), status, description, imageUrl, category },
       });
       setEditing(null);
       list.reload();
@@ -41,6 +41,8 @@ export function SellerProducts({ token, run, fail, notify }) {
     notify('상품을 삭제했습니다.');
   });
 
+  const categoryOptions = Object.entries(CATEGORY).map(([value, label]) => <option key={value} value={value}>{label}</option>);
+
   // 표 안에는 form을 둘 수 없어서 입력에 form="edit"로 연결한다
   const field = (key, props) => (
     <input form="edit" required value={editing[key]} onChange={(e) => setEditing({ ...editing, [key]: e.target.value })} {...props} />
@@ -52,6 +54,7 @@ export function SellerProducts({ token, run, fail, notify }) {
         <h2>상품 등록</h2>
         <form className="inline" onSubmit={create}>
           <label>상품명<input name="name" maxLength={200} required /></label>
+          <label>카테고리<select name="category" defaultValue="ETC">{categoryOptions}</select></label>
           <label>가격<input name="price" type="number" min={0} required /></label>
           <label>재고<input name="stock" type="number" min={0} required /></label>
           <label className="full">이미지 주소 (선택)<input name="imageUrl" type="url" maxLength={500} placeholder="https://" /></label>
@@ -67,6 +70,7 @@ export function SellerProducts({ token, run, fail, notify }) {
             <tr key={p.id}>
               <td>
                 {field('name', { maxLength: 200, 'aria-label': '상품명' })}
+                <select value={editing.category} aria-label="카테고리" onChange={(e) => setEditing({ ...editing, category: e.target.value })}>{categoryOptions}</select>
                 {field('imageUrl', { type: 'url', maxLength: 500, required: false, placeholder: '이미지 주소', 'aria-label': '이미지 주소' })}
                 <textarea form="edit" maxLength={2000} rows={3} placeholder="설명" aria-label="설명" value={editing.description}
                   onChange={(e) => setEditing({ ...editing, description: e.target.value })} />

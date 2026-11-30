@@ -57,6 +57,7 @@ erDiagram
         boolean flash_sale "선착순 상품 여부"
         varchar description
         varchar image_url "외부 이미지 주소"
+        varchar category "FASHION|BEAUTY|FOOD|LIVING|DIGITAL|HOBBY|ETC"
         timestamptz created_at
     }
     INVENTORY {

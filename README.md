@@ -91,7 +91,7 @@ erDiagram
 | 영역 | 엔드포인트 |
 | --- | --- |
 | 인증·회원 | `POST /api/auth/signup`, `POST /api/auth/login`, `GET /api/me`, `PUT /api/me/password`, `POST /api/me/withdraw` |
-| 상품 (판매자 쓰기, 조회는 공개) | `POST /api/products`, `GET /api/products?q=`, 가게별 `?seller=`, `GET /api/products/{id}`, `PUT`, `DELETE`, 내 상품 `GET /api/seller/products` |
+| 상품 (판매자 쓰기, 조회는 공개) | `POST /api/products`, `GET /api/products?q=&category=&minPrice=&maxPrice=&sort=`, 가게별 `?seller=`, `GET /api/products/{id}`, `PUT`, `DELETE`, 내 상품 `GET /api/seller/products` |
 | 주문 (구매자) | `POST /api/orders`, `GET /api/orders`, `GET /api/orders/{id}`, 결제 전 취소 `POST /api/orders/{id}/cancel`, 판매자 주문 `GET /api/seller/orders` |
 | 배송 | 발송 `POST /api/seller/orders/items/{itemId}/ship`, 수령확인 `POST /api/orders/{id}/items/{itemId}/receive` (발송한 항목은 바로 환불할 수 없다) |
 | 결제·환불 | `POST /api/orders/{orderId}/payments`, `POST /api/orders/{orderId}/refunds`, PortOne 웹훅 `POST /api/webhooks/portone` |

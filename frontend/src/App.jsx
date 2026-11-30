@@ -3,7 +3,7 @@ import { Login, MyPage } from './Account.jsx';
 import { AdminOrders, AdminRefunds, AdminSettlements } from './Admin.jsx';
 import { api } from './common.jsx';
 import { SellerProducts, SellerSales, Settlements } from './Seller.jsx';
-import { Cart, Orders, ProductDetail, Products } from './Shop.jsx';
+import { Cart, finishRedirect, Orders, ProductDetail, Products } from './Shop.jsx';
 
 // 화면 이름은 주소의 # 뒤에 둔다. 라우터 없이도 뒤로가기와 새로고침이 된다 (#product/3, #search/컵)
 const MENU = {
@@ -65,6 +65,15 @@ export default function App() {
   useEffect(() => {
     if (token) api('/api/me', { token }).then((me) => setRole(me.role)).catch(fail);
   }, [token]);
+
+  // 모바일 결제는 결제 화면으로 넘어갔다가 쿼리를 달고 돌아온다
+  useEffect(() => {
+    const { search, pathname } = window.location;
+    if (!new URLSearchParams(search).get('paymentId')) return;
+    history.replaceState(null, '', pathname); // 새로고침해도 다시 처리하지 않는다
+    if (token) run(() => finishRedirect({ search, token, notify, setCart }));
+    else notify('로그인 후 주문내역에서 결제 상태를 확인해 주세요.');
+  }, []);
 
   const addToCart = (product, quantity) => setCart((items) => {
     const found = items.find((i) => i.id === product.id);

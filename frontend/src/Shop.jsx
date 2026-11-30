@@ -7,8 +7,12 @@ const STORE_ID = import.meta.env.VITE_PORTONE_STORE_ID;
 const CHANNEL_KEY = import.meta.env.VITE_PORTONE_CHANNEL_KEY;
 const CAN_PAY = Boolean(STORE_ID && CHANNEL_KEY);
 
-/** 결제창을 연다. 닫거나 실패하면 예외. 모바일처럼 화면이 넘어가는 경우에는 값이 없고 웹훅이 반영한다. */
-async function openPayment(orderId, orderName, totalAmount) {
+// 모바일처럼 결제 화면으로 넘어갔다 돌아오는 경우를 위해, 어떤 주문을 결제 중인지 남긴다
+const PENDING = 'pendingPayment';
+
+/** 결제창을 연다. 닫거나 실패하면 예외. 화면이 넘어가는 경우에는 값이 없고 finishRedirect가 이어서 처리한다. */
+async function openPayment(orderId, orderName, totalAmount, cancelOnFail = false) {
+  sessionStorage.setItem(PENDING, JSON.stringify({ orderId, cancelOnFail }));
   const response = await PortOne.requestPayment({
     storeId: STORE_ID,
     channelKey: CHANNEL_KEY,
@@ -26,6 +30,32 @@ async function openPayment(orderId, orderName, totalAmount) {
 // 금액과 상태는 서버가 PortOne에 다시 조회해서 확인한다
 const confirmPayment = (token, orderId, paymentId) =>
   api(`/api/orders/${orderId}/payments`, { method: 'POST', token, body: { paymentId } });
+
+/** 결제 화면에서 돌아온 주소(?paymentId=..&code=..)를 처리한다. 실패면 code가 붙는다. */
+export async function finishRedirect({ search, token, notify, setCart }) {
+  const query = new URLSearchParams(search);
+  const paymentId = query.get('paymentId');
+  const orderId = Number(paymentId.split('-')[1]);
+  const pending = JSON.parse(sessionStorage.getItem(PENDING) ?? 'null');
+  sessionStorage.removeItem(PENDING);
+
+  if (query.get('code')) {
+    // 이 탭에서 장바구니 결제를 시작한 주문만 취소한다 (남이 만든 링크로 주문이 취소되지 않게)
+    const fromCart = pending?.orderId === orderId && pending.cancelOnFail;
+    if (fromCart) await api(`/api/orders/${orderId}/cancel`, { method: 'POST', token }).catch(() => {});
+    location.hash = fromCart ? 'cart' : 'orders';
+    // 결제를 시작한 탭이 아니면 주소의 문구를 화면에 옮기지 않는다
+    throw new Error((pending?.orderId === orderId && query.get('message')) || '결제가 취소되었습니다');
+  }
+
+  setCart([]);
+  try {
+    await confirmPayment(token, orderId, paymentId);
+    notify(`주문 ${orderId}번 결제가 완료되었습니다.`);
+  } finally {
+    location.hash = 'orders'; // 확인이 끝난 뒤에 이동해야 목록에 결제 상태가 보인다
+  }
+}
 
 /** 이미지가 없으면 상품명 첫 글자를 대신 보여준다. */
 function Photo({ product }) {
@@ -157,7 +187,7 @@ export function Cart({ token, run, notify, cart, setCart }) {
       const name = cart.length > 1 ? `${cart[0].name} 외 ${cart.length - 1}건` : cart[0].name;
       let response;
       try {
-        response = await openPayment(res.id, name, res.totalAmount);
+        response = await openPayment(res.id, name, res.totalAmount, true);
       } catch (error) {
         // 결제하지 않았으면 주문을 없던 일로 하고 장바구니는 남긴다. 취소가 실패해도 30분 뒤 자동 취소된다
         await api(`/api/orders/${res.id}/cancel`, { method: 'POST', token }).catch(() => {});

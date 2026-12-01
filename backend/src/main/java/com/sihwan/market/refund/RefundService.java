@@ -111,7 +111,11 @@ public class RefundService {
             if (refunds.markCompleted(refundId) == 0) {
                 return null;
             }
-            orders.increaseStock(item.productId(), item.quantity());
+            if (item.optionId() == null) {
+                orders.increaseStock(item.productId(), item.quantity());
+            } else {
+                orders.increaseOptionStock(item.optionId(), item.quantity());
+            }
             reservation.invalidateAfterCommit(item.productId());
             boolean all = refunds.countCompleted(orderId) >= orders.countItems(orderId);
             String status = all ? "REFUNDED" : "PARTIAL_REFUNDED";

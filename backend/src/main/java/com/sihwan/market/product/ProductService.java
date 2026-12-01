@@ -3,6 +3,8 @@ package com.sihwan.market.product;
 import com.sihwan.market.product.ProductDtos.CreateRequest;
 import com.sihwan.market.product.ProductDtos.UpdateRequest;
 import java.util.List;
+import java.util.Objects;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,8 +17,11 @@ public class ProductService {
     private final ProductCache cache;
 
     private final StockReservation reservation;
+    private final ProductOptionMapper options;
 
-    public ProductService(ProductMapper products, ProductCache cache, StockReservation reservation) {
+    public ProductService(ProductMapper products, ProductCache cache, StockReservation reservation,
+                          ProductOptionMapper options) {
+        this.options = options;
         this.reservation = reservation;
         this.products = products;
         this.cache = cache;
@@ -81,7 +86,9 @@ public class ProductService {
         owned(memberId, id);
         products.updateProduct(id, req.name(), req.price(), req.status(), req.description(), req.imageUrl(),
                 req.category());
-        products.updateStock(id, req.stock());
+        if (options.findActive(id).isEmpty()) {
+            products.updateStock(id, req.stock()); // 옵션 상품의 stock은 옵션 합계라 덮어쓰지 않는다
+        }
         cache.evictAfterCommit(id);
         reservation.invalidateAfterCommit(id);
     }
@@ -92,6 +99,29 @@ public class ProductService {
         owned(memberId, id);
         products.hide(id);
         cache.evictAfterCommit(id);
+    }
+
+    @Transactional
+    public void setOptions(long memberId, long productId, List<ProductOptionController.Option> next) {
+        if (owned(memberId, productId).flashSale()) {
+            // 선착순 재고 선점은 상품 단위라 옵션을 지원하지 않는다
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "선착순 상품에는 옵션을 둘 수 없습니다");
+        }
+        var kept = next.stream().map(ProductOptionController.Option::id).filter(Objects::nonNull).toList();
+        try {
+            options.findActive(productId).stream().filter(o -> !kept.contains(o.id()))
+                    .forEach(o -> options.deactivate(o.id(), productId));
+            for (var o : next) {
+                if (o.id() == null) {
+                    options.insert(productId, o.name().strip(), o.extraPrice(), o.stock());
+                } else if (options.update(o.id(), productId, o.name().strip(), o.extraPrice(), o.stock()) == 0) {
+                    throw new ResponseStatusException(HttpStatus.NOT_FOUND, "옵션이 없습니다");
+                }
+            }
+        } catch (DuplicateKeyException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "옵션 이름이 겹칩니다");
+        }
+        cache.evictAfterCommit(productId);
     }
 
     private long sellerId(long memberId) {

@@ -20,6 +20,8 @@
 ## ER 다이어그램
 ```mermaid
 erDiagram
+    PRODUCT ||--o{ PRODUCT_OPTION : offers
+    PRODUCT_OPTION |o--o{ ORDER_ITEM : chosen
     ORDERS ||--o{ ORDER_SHIPPING : charges
     SELLER ||--o{ ORDER_SHIPPING : receives
     ORDER_ITEM ||--o| REVIEW : "reviewed by"
@@ -140,6 +142,11 @@ erDiagram
 리뷰는 주문 항목당 한 건(`review.order_item_id` 유니크, 수령확인 뒤에만), 문의는 `question(product_id, member_id, content, answer)`.
 
 상품 사진은 `image(member_id, content_type, data)`에 저장하고 `product.image_url`이 `/api/images/{id}`를 가리킨다.
+
+## 상품 옵션
+- 옵션이 있는 상품은 재고를 `product_option`에서 차감·복구하고, 단가는 상품 가격 + 추가금이다.
+- `order_item`에 옵션 id와 주문 시점 옵션 이름을 남긴다. 지운 옵션은 `active=false`.
+- 선착순 상품(Redis 선점)은 옵션을 둘 수 없다.
 
 ## 배송비
 - 가게별 배송비와 무료 기준. 주문 시점 금액을 `order_shipping`에 고정한다.

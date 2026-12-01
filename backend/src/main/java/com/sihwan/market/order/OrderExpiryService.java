@@ -35,6 +35,7 @@ public class OrderExpiryService {
                 return false;
             }
             orders.restoreStock(id);
+            orders.restoreOptionStock(id);
             orders.findProductIds(id).forEach(reservation::invalidateAfterCommit);
             return true;
         }));

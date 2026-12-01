@@ -153,9 +153,12 @@ export function ProductDetail({ id, token, role, run, fail, notify, addToCart })
   const [quantity, setQuantity] = useState(1);
   const [wished, setWished] = useState(false);
   const [policy, setPolicy] = useState(null);
+  const [options, setOptions] = useState(null);
+  const [optionId, setOptionId] = useState('');
 
   useEffect(() => {
     api(`/api/products/${id}`).then(setProduct).catch(fail);
+    api(`/api/products/${id}/options`).then(setOptions).catch(fail);
     api(`/api/products/${id}/shipping`).then(setPolicy).catch(() => {});
   }, [id]);
 
@@ -168,16 +171,19 @@ export function ProductDetail({ id, token, role, run, fail, notify, addToCart })
     setWished(!wished);
   });
 
-  if (!product) return null;
+  if (!product || !options) return null;
+  const option = options.find((o) => o.id === Number(optionId));
+  const price = product.price + (option?.extraPrice ?? 0);
   const count = Math.max(1, Math.floor(quantity) || 1);
 
-  const add = () => {
-    addToCart(product, count);
+  const add = (e) => {
+    if (!e.target.form.reportValidity()) return; // 옵션을 고르지 않았으면 담지 않는다
+    addToCart(product, count, option);
     notify(`${product.name} ${count}개를 장바구니에 담았습니다.`);
   };
   const buyNow = (e) => {
     e.preventDefault();
-    addToCart(product, count);
+    addToCart(product, count, option);
     location.hash = 'cart';
   };
 
@@ -189,20 +195,35 @@ export function ProductDetail({ id, token, role, run, fail, notify, addToCart })
         <div>
           <a className="store" href={`#store/${product.sellerId}`}>{product.storeName}</a>
           <h2>{product.name}</h2>
-          <p className="price">{won(product.price)}</p>
+          <p className="price">{won(price)}</p>
           <dl>
-            <dt>재고</dt><dd>{product.stock}개</dd>
+            <dt>재고</dt><dd>{option?.stock ?? product.stock}개</dd>
             {policy && <><dt>배송비</dt><dd>{shippingText(policy)}</dd></>}
             <dt>상태</dt><dd>{PRODUCT_STATUS[product.status] ?? product.status}</dd>
           </dl>
           {role === 'BUYER' && product.status === 'ON_SALE' && (
             <form onSubmit={buyNow}>
+              {options.length > 0 && (
+                <div className="stack">
+                  <label>
+                    옵션
+                    <select value={optionId} onChange={(e) => setOptionId(e.target.value)} required>
+                      <option value="">선택해 주세요</option>
+                      {options.map((o) => (
+                        <option key={o.id} value={o.id} disabled={o.stock === 0}>
+                          {o.name}{o.extraPrice > 0 && ` (+${won(o.extraPrice)})`}{o.stock === 0 && ' - 품절'}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              )}
               <div className="stepper">
                 <button type="button" aria-label="수량 줄이기" onClick={() => setQuantity(Math.max(1, count - 1))}>-</button>
                 <input type="number" min={1} value={quantity} aria-label="수량" onChange={(e) => setQuantity(e.target.value)} required />
                 <button type="button" aria-label="수량 늘리기" onClick={() => setQuantity(count + 1)}>+</button>
               </div>
-              <p className="sum">총 상품금액 <strong>{won(product.price * count)}</strong></p>
+              <p className="sum">총 상품금액 <strong>{won(price * count)}</strong></p>
               <div className="buy">
                 <button type="button" className="big" onClick={add}>장바구니</button>
                 <button className="primary big">바로 구매</button>
@@ -236,7 +257,7 @@ export function Cart({ token, run, notify, cart, setCart }) {
     }).catch(() => {});
   }, [token]);
   const [quote, setQuote] = useState(null);
-  const items = cart.map((i) => ({ productId: i.id, quantity: i.quantity }));
+  const items = cart.map((i) => ({ productId: i.id, optionId: i.optionId, quantity: i.quantity }));
   const itemsKey = JSON.stringify(items);
   useEffect(() => {
     setQuote(null);
@@ -250,8 +271,8 @@ export function Cart({ token, run, notify, cart, setCart }) {
   const total = quote?.total ?? cart.reduce((sum, i) => sum + i.price * i.quantity, 0);
   const stores = Object.entries(Object.groupBy(cart, (i) => i.storeName ?? '가게'));
 
-  const change = (id, quantity) =>
-    setCart(cart.map((i) => (i.id === id ? { ...i, quantity: Math.max(1, Math.floor(quantity) || 1) } : i)));
+  const change = (item, quantity) =>
+    setCart(cart.map((i) => (i === item ? { ...i, quantity: Math.max(1, Math.floor(quantity) || 1) } : i)));
 
   const order = (e) => {
     e.preventDefault();
@@ -261,7 +282,7 @@ export function Cart({ token, run, notify, cart, setCart }) {
     try {
       // 재고를 잡고 금액을 대조해야 해서 주문을 먼저 만들고 바로 결제창을 연다
       const res = await api('/api/orders', {
-        method: 'POST', token, body: { items: cart.map((i) => ({ productId: i.id, quantity: i.quantity })), shipping },
+        method: 'POST', token, body: { items, shipping },
       });
       // 저장에 실패해도(10개 초과) 주문은 계속한다
       if (save) await api('/api/me/addresses', { method: 'POST', token, body: shipping }).catch(() => {});
@@ -311,12 +332,12 @@ export function Cart({ token, run, notify, cart, setCart }) {
               <h3>{store}</h3>
               <Table head={['상품명', '가격', '수량', '금액', '']} rows={items}>
                 {(i) => (
-                  <tr key={i.id}>
+                  <tr key={`${i.id}-${i.optionId}`}>
                     <td>{i.name}</td>
                     <td className="num">{won(i.price)}</td>
-                    <td><input type="number" min={1} value={i.quantity} aria-label={`${i.name} 수량`} onChange={(e) => change(i.id, Number(e.target.value))} /></td>
+                    <td><input type="number" min={1} value={i.quantity} aria-label={`${i.name} 수량`} onChange={(e) => change(i, Number(e.target.value))} /></td>
                     <td className="num">{won(i.price * i.quantity)}</td>
-                    <td className="actions"><button type="button" onClick={() => setCart(cart.filter((c) => c.id !== i.id))}>삭제</button></td>
+                    <td className="actions"><button type="button" onClick={() => setCart(cart.filter((c) => c !== i))}>삭제</button></td>
                   </tr>
                 )}
               </Table>

@@ -21,11 +21,13 @@ public interface OrderMapper {
     long insertOrder(@Param("buyerId") long buyerId, @Param("total") long total, @Param("recipient") String recipient,
                      @Param("phone") String phone, @Param("address") String address);
 
-    @Update("INSERT INTO order_item (order_id, product_id, seller_id, unit_price, quantity, amount) "
-            + "VALUES (#{orderId}, #{productId}, #{sellerId}, #{unitPrice}, #{qty}, #{amount})")
+    @Update("INSERT INTO order_item (order_id, product_id, seller_id, unit_price, quantity, amount, option_id, option_name) "
+            + "VALUES (#{orderId}, #{productId}, #{sellerId}, #{unitPrice}, #{qty}, #{amount}, "
+            + "#{optionId,jdbcType=BIGINT}, #{optionName,jdbcType=VARCHAR})")
     void insertItem(@Param("orderId") long orderId, @Param("productId") long productId,
                     @Param("sellerId") long sellerId, @Param("unitPrice") long unitPrice,
-                    @Param("qty") int qty, @Param("amount") long amount);
+                    @Param("qty") int qty, @Param("amount") long amount, @Param("optionId") Long optionId,
+                    @Param("optionName") String optionName);
 
     @Select("SELECT id, buyer_id, status, total_amount FROM orders WHERE id = #{id}")
     Optional<Order> findById(@Param("id") long id);
@@ -40,10 +42,18 @@ public interface OrderMapper {
     int cancel(@Param("id") long id);
 
     @Update("UPDATE inventory SET stock = stock + oi.quantity, updated_at = now() "
-            + "FROM order_item oi WHERE oi.order_id = #{orderId} AND inventory.product_id = oi.product_id")
+            + "FROM order_item oi WHERE oi.order_id = #{orderId} AND oi.option_id IS NULL "
+            + "AND inventory.product_id = oi.product_id")
     void restoreStock(@Param("orderId") long orderId);
 
-    @Select("SELECT id, order_id, product_id, quantity, amount, delivery_status FROM order_item WHERE id = #{itemId} AND order_id = #{orderId}")
+    @Update("UPDATE product_option SET stock = product_option.stock + oi.quantity "
+            + "FROM order_item oi WHERE oi.order_id = #{orderId} AND product_option.id = oi.option_id")
+    void restoreOptionStock(@Param("orderId") long orderId);
+
+    @Update("UPDATE product_option SET stock = stock + #{qty} WHERE id = #{optionId}")
+    void increaseOptionStock(@Param("optionId") long optionId, @Param("qty") int qty);
+
+    @Select("SELECT id, order_id, product_id, quantity, amount, delivery_status, option_id FROM order_item WHERE id = #{itemId} AND order_id = #{orderId}")
     Optional<OrderItem> findItem(@Param("orderId") long orderId, @Param("itemId") long itemId);
 
     @Select("SELECT product_id FROM order_item WHERE order_id = #{orderId}")
@@ -69,7 +79,7 @@ public interface OrderMapper {
     @Select("SELECT id, status, total_amount, ordered_at, recipient, phone, address FROM orders WHERE id = #{id} AND buyer_id = #{buyerId}")
     Optional<OrderDtos.OrderRow> findOneByBuyer(@Param("id") long id, @Param("buyerId") long buyerId);
 
-    @Select("<script>SELECT oi.id, oi.order_id, oi.product_id, p.name AS product_name, oi.unit_price, oi.quantity, oi.amount, "
+    @Select("<script>SELECT oi.id, oi.order_id, oi.product_id, p.name || COALESCE(' (' || oi.option_name || ')', '') AS product_name, oi.unit_price, oi.quantity, oi.amount, "
             + "EXISTS (SELECT 1 FROM refund r WHERE r.order_item_id = oi.id AND r.status != 'FAILED') AS refunded, "
             + "oi.delivery_status, oi.tracking_no, "
             + "EXISTS (SELECT 1 FROM review v WHERE v.order_item_id = oi.id) AS reviewed "
@@ -93,7 +103,7 @@ public interface OrderMapper {
     int receive(@Param("orderId") long orderId, @Param("itemId") long itemId);
 
     // 결제되지 않은 주문(CREATED, CANCELED)은 판매가 아니므로 뺀다
-    @Select("SELECT o.id AS order_id, oi.id AS item_id, o.status, o.ordered_at, oi.product_id, p.name AS product_name, "
+    @Select("SELECT o.id AS order_id, oi.id AS item_id, o.status, o.ordered_at, oi.product_id, p.name || COALESCE(' (' || oi.option_name || ')', '') AS product_name, "
             + "oi.unit_price, oi.quantity, oi.amount, "
             + "EXISTS (SELECT 1 FROM refund r WHERE r.order_item_id = oi.id AND r.status <> 'FAILED') AS refunded, "
             + "oi.delivery_status, oi.tracking_no, o.recipient, o.phone, o.address "

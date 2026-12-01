@@ -10,7 +10,10 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 public interface ProductMapper {
 
-    String COLUMNS = "p.id, p.seller_id, p.name, p.price, p.status, p.flash_sale, i.stock, p.description, p.image_url, s.store_name, p.category";
+    String COLUMNS = "p.id, p.seller_id, p.name, p.price, p.status, p.flash_sale, "
+            // 옵션이 있으면 옵션 재고의 합, 없으면 상품 재고
+            + "COALESCE((SELECT sum(po.stock) FROM product_option po WHERE po.product_id = p.id AND po.active), i.stock)::int AS stock, "
+            + "p.description, p.image_url, s.store_name, p.category";
     String FROM = " FROM product p JOIN inventory i ON i.product_id = p.id JOIN seller s ON s.id = p.seller_id ";
 
     @Select("SELECT id FROM seller WHERE member_id = #{memberId}")

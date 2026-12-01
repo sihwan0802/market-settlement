@@ -100,6 +100,7 @@ erDiagram
 | 배송지·찜 (구매자) | `GET/POST /api/me/addresses`, `DELETE /api/me/addresses/{id}`, `GET /api/me/wishes`, `GET/PUT/DELETE /api/me/wishes/{productId}` |
 | 리뷰·문의 | `GET /api/products/{id}/reviews`, `POST/DELETE /api/orders/{orderId}/items/{itemId}/review`, `GET/POST /api/products/{id}/questions`, 판매자 `GET /api/seller/questions`, `PUT /api/seller/questions/{id}/answer` |
 | 상품 사진 | `POST /api/seller/images` (JPG·PNG·WEBP 2MB), `GET /api/images/{id}` |
+| 배송비 | `GET/PUT /api/seller/shipping-policy`, `GET /api/products/{id}/shipping`, 주문 전 금액 `POST /api/orders/quote` |
 | 주문·환불 (관리자) | `GET /api/admin/orders`, `GET /api/admin/refunds` |
 
 ## 실행 방법

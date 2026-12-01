@@ -1,6 +1,36 @@
 import { useEffect, useState } from 'react';
 import { api, CATEGORY, dateTime, DELIVERY_STATUS, ORDER_STATUS, Pager, PRODUCT_STATUS, SETTLEMENT_STATUS, Table, usePage, won } from './common.jsx';
 
+function ShippingPolicy({ token, run, fail, notify }) {
+  const [policy, setPolicy] = useState(null);
+  useEffect(() => {
+    api('/api/seller/shipping-policy', { token }).then(setPolicy).catch(fail);
+  }, [token]);
+  if (!policy) return null;
+
+  const save = (e) => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target));
+    run(async () => {
+      await api('/api/seller/shipping-policy', {
+        method: 'PUT', token, body: { shippingFee: Number(f.shippingFee), freeShippingOver: Number(f.freeShippingOver) },
+      });
+      notify('배송비를 저장했습니다.');
+    });
+  };
+
+  return (
+    <section>
+      <h2>배송비 설정</h2>
+      <form className="inline" onSubmit={save}>
+        <label>배송비<input name="shippingFee" type="number" min={0} max={100000} defaultValue={policy.shippingFee} required /></label>
+        <label>무료 기준 금액 (0이면 없음)<input name="freeShippingOver" type="number" min={0} max={10000000} defaultValue={policy.freeShippingOver} required /></label>
+        <button>저장</button>
+      </form>
+    </section>
+  );
+}
+
 export function SellerProducts({ token, run, fail, notify }) {
   const list = usePage('/api/seller/products', { token, fail });
   const [editing, setEditing] = useState(null);
@@ -61,6 +91,7 @@ export function SellerProducts({ token, run, fail, notify }) {
 
   return (
     <>
+      <ShippingPolicy token={token} run={run} fail={fail} notify={notify} />
       <section>
         <h2>상품 등록</h2>
         <form className="inline" onSubmit={create}>
@@ -215,12 +246,13 @@ export function Settlements({ token, fail }) {
   return (
     <section>
       <h2>정산내역</h2>
-      <Table head={['날짜', '매출', '환불', '수수료', '정산액', '상태']} rows={rows} empty="정산 내역이 없습니다.">
+      <Table head={['날짜', '매출', '환불', '배송비', '수수료', '정산액', '상태']} rows={rows} empty="정산 내역이 없습니다.">
         {(s) => (
           <tr key={s.id}>
             <td>{s.settleDate}</td>
             <td className="num">{won(s.grossSales)}</td>
             <td className="num">{won(s.refundAmount)}</td>
+            <td className="num">{won(s.shippingAmount)}</td>
             <td className="num">{won(s.feeAmount)}</td>
             <td className="num">{won(s.netAmount)}</td>
             <td>{SETTLEMENT_STATUS[s.status] ?? s.status}</td>

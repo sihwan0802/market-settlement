@@ -46,13 +46,14 @@ export function AdminSettlements({ token, run, fail, notify }) {
       </section>
       <section>
         <h2>정산 목록</h2>
-        <Table head={['날짜', '가게', '매출', '환불', '수수료', '정산액', '상태', '']} rows={list.rows} empty="정산이 없습니다.">
+        <Table head={['날짜', '가게', '매출', '환불', '배송비', '수수료', '정산액', '상태', '']} rows={list.rows} empty="정산이 없습니다.">
           {(s) => (
             <tr key={s.id}>
               <td>{s.settleDate}</td>
               <td>{s.storeName}</td>
               <td className="num">{won(s.grossSales)}</td>
               <td className="num">{won(s.refundAmount)}</td>
+              <td className="num">{won(s.shippingAmount)}</td>
               <td className="num">{won(s.feeAmount)}</td>
               <td className="num">{won(s.netAmount)}</td>
               <td>{SETTLEMENT_STATUS[s.status] ?? s.status}</td>
@@ -71,7 +72,7 @@ export function AdminSettlements({ token, run, fail, notify }) {
           <Table head={['구분', '주문번호', '상품명', '금액']} rows={detail.rows.map((r, i) => ({ ...r, key: i }))} empty="내역이 없습니다.">
             {(r) => (
               <tr key={r.key}>
-                <td>{r.sourceType === 'SALE' ? '판매' : '환불'}</td>
+                <td>{{ SALE: '판매', SHIPPING: '배송비', REFUND: '환불' }[r.sourceType]}</td>
                 <td><a href={`#admin-orders/${r.orderId}`}><u>{r.orderId}</u></a></td>
                 <td>{r.productName}</td>
                 <td className="num">{r.sourceType === 'REFUND' && '-'}{won(r.amount)}</td>

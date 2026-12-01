@@ -22,6 +22,13 @@ public final class OrderDtos {
             @NotBlank @Pattern(regexp = "[0-9-]{9,20}", message = "숫자와 - 만 9~20자") String phone,
             @NotBlank @Size(max = 300) String address) {}
 
+    public record QuoteRequest(@NotEmpty @Valid List<Item> items) {}
+
+    public record StoreQuote(String storeName, long subtotal, long shippingFee, long freeShippingOver) {}
+
+    /** 주문하기 전에 보여 주는 금액. 실제 금액은 주문할 때 서버가 다시 계산한다. */
+    public record Quote(long itemsTotal, long shippingTotal, long total, List<StoreQuote> stores) {}
+
     public record ShipRequest(@Size(max = 50) String trackingNo) {}
 
     public record CreatedResponse(long id, long totalAmount) {}

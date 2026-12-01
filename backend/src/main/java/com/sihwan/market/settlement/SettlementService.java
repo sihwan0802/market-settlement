@@ -114,21 +114,24 @@ public class SettlementService {
 
     private static Map<Long, List<SettlementLine>> group(List<SellerLine> lines) {
         return lines.stream().collect(Collectors.groupingBy(SellerLine::sellerId,
-                Collectors.mapping(l -> new SettlementLine(l.id(), l.amount()), Collectors.toList())));
+                Collectors.mapping(l -> new SettlementLine(l.id(), l.amount(), l.shipping(), l.type()), Collectors.toList())));
     }
 
     private boolean settleSeller(long sellerId, LocalDate date, BigDecimal feeRate,
                                  List<SettlementLine> sales, List<SettlementLine> refunds) {
         long gross = sales.stream().mapToLong(SettlementLine::amount).sum();
         long refund = refunds.stream().mapToLong(SettlementLine::amount).sum();
-        long fee = BigDecimal.valueOf(gross - refund).multiply(feeRate)
+        // 배송비는 수수료를 떼지 않는다
+        long shipping = sales.stream().mapToLong(SettlementLine::shipping).sum()
+                - refunds.stream().mapToLong(SettlementLine::shipping).sum();
+        long fee = BigDecimal.valueOf(gross - refund - shipping).multiply(feeRate)
                 .setScale(0, RoundingMode.FLOOR).longValueExact();
-        Long id = mapper.insertIfAbsent(sellerId, date, gross, refund, feeRate, fee, gross - refund - fee);
+        Long id = mapper.insertIfAbsent(sellerId, date, gross, refund, feeRate, fee, gross - refund - fee, shipping);
         if (id == null) {
             return false;
         }
-        sales.forEach(l -> mapper.insertItem(id, "SALE", l.id(), l.amount()));
-        refunds.forEach(l -> mapper.insertItem(id, "REFUND", l.id(), -l.amount()));
+        sales.forEach(l -> mapper.insertItem(id, l.type(), l.id(), l.amount()));
+        refunds.forEach(l -> mapper.insertItem(id, l.type(), l.id(), -l.amount()));
         return true;
     }
 

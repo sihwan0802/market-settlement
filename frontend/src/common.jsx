@@ -14,6 +14,8 @@ export const ORDER_STATUS = {
 };
 export const PRODUCT_STATUS = { ON_SALE: '판매중', SOLD_OUT: '품절' };
 export const SETTLEMENT_STATUS = { PENDING: '확정 대기', APPROVED: '확정', PAID: '지급완료' };
+export const shippingText = (p) => !p.shippingFee ? '무료'
+  : `${won(p.shippingFee)}${p.freeShippingOver ? ` (${won(p.freeShippingOver)} 이상 무료)` : ''}`;
 export const CATEGORY = { FASHION: '패션', BEAUTY: '뷰티', FOOD: '식품', LIVING: '생활', DIGITAL: '디지털', HOBBY: '취미', ETC: '기타' };
 export const DELIVERY_STATUS = { READY: '배송준비', SHIPPED: '배송중', DELIVERED: '수령완료' };
 

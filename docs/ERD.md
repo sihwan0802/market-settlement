@@ -20,6 +20,8 @@
 ## ER 다이어그램
 ```mermaid
 erDiagram
+    ORDERS ||--o{ ORDER_SHIPPING : charges
+    SELLER ||--o{ ORDER_SHIPPING : receives
     ORDER_ITEM ||--o| REVIEW : "reviewed by"
     PRODUCT ||--o{ REVIEW : has
     PRODUCT ||--o{ QUESTION : has
@@ -139,11 +141,17 @@ erDiagram
 
 상품 사진은 `image(member_id, content_type, data)`에 저장하고 `product.image_url`이 `/api/images/{id}`를 가리킨다.
 
+## 배송비
+- 가게별 배송비와 무료 기준. 주문 시점 금액을 `order_shipping`에 고정한다.
+- 환불: 같은 주문의 그 가게 상품이 모두 환불될 때 마지막 환불에 배송비를 더한다 (`refund.shipping_fee`).
+- 정산: 매출과 환불에 배송비가 포함되고, 수수료는 배송비를 뺀 금액에만 뗀다.
+
 ## 정산 계산식
 ```
 gross_sales   = Σ 전일 PAID 주문의 order_item.amount (해당 판매자)
 refund_amount = Σ 전일 COMPLETED 환불 금액 (해당 판매자의 항목)
-fee_amount    = floor((gross_sales − refund_amount) × fee_rate)
+shipping_amount = 전일 결제된 배송비 − 전일 환불에 포함된 배송비
+fee_amount    = floor((gross_sales − refund_amount − shipping_amount) × fee_rate)
 net_amount    = gross_sales − refund_amount − fee_amount
 ```
 

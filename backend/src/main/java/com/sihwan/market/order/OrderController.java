@@ -33,6 +33,11 @@ public class OrderController {
         this.service = service;
     }
 
+    @PostMapping("/quote")
+    public OrderDtos.Quote quote(@Valid @RequestBody OrderDtos.QuoteRequest req) {
+        return service.quote(req.items());
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public CreatedResponse create(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody CreateRequest req) {

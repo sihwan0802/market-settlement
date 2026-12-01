@@ -3,6 +3,7 @@ package com.sihwan.market.refund;
 import com.sihwan.market.order.Order;
 import com.sihwan.market.order.OrderItem;
 import com.sihwan.market.order.OrderMapper;
+import com.sihwan.market.order.ShippingMapper;
 import com.sihwan.market.payment.Payment;
 import com.sihwan.market.payment.PaymentMapper;
 import com.sihwan.market.payment.PortOneClient;
@@ -26,9 +27,14 @@ public class RefundService {
     private final PortOneClient portOne;
     private final TransactionTemplate tx;
     private final StockReservation reservation;
+    private final ShippingMapper shipping;
+
+    private record Accepted(long id, long amount) {}
 
     public RefundService(OrderMapper orders, PaymentMapper payments, RefundMapper refunds,
-                         PortOneClient portOne, TransactionTemplate tx, StockReservation reservation) {
+                         PortOneClient portOne, TransactionTemplate tx, StockReservation reservation,
+                         ShippingMapper shipping) {
+        this.shipping = shipping;
         this.reservation = reservation;
         this.orders = orders;
         this.payments = payments;
@@ -50,22 +56,25 @@ public class RefundService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "환불할 결제가 없습니다"));
         String reason = req.reason() == null || req.reason().isBlank() ? DEFAULT_REASON : req.reason();
 
-        long refundId;
+        Accepted accepted;
         try {
             // 발송 처리와 겹치지 않게 주문 행을 잠그고 배송 상태를 확인한 뒤 환불을 접수한다
-            refundId = tx.execute(s -> {
+            accepted = tx.execute(s -> {
                 orders.lockById(orderId);
                 if (!"READY".equals(orders.findItem(orderId, item.id()).orElseThrow().deliveryStatus())) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "발송된 상품은 환불할 수 없습니다");
                 }
-                return refunds.insertRequested(payment.id(), item.id(), item.amount(), reason);
+                long fee = shippingToReturn(item.id());
+                long amount = item.amount() + fee;
+                return new Accepted(refunds.insertRequested(payment.id(), item.id(), amount, fee, reason), amount);
             });
         } catch (DuplicateKeyException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 환불 처리된 항목입니다");
         }
 
+        long refundId = accepted.id();
         try {
-            portOne.cancel(payment.portonePaymentId(), item.amount(), reason);
+            portOne.cancel(payment.portonePaymentId(), accepted.amount(), reason);
         } catch (ResponseStatusException e) {
             // 거절(409)은 취소되지 않은 것이 확실하다. 서버 오류, 시간 초과는 취소됐는지 모르므로
             // REQUESTED로 두고 복구 배치가 PortOne 상태를 보고 정리한다 (실패로 적으면 재시도로 이중 환불될 수 있다)
@@ -80,6 +89,19 @@ public class RefundService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 환불 처리된 항목입니다");
         }
         return new RefundResponse(refundId, orderStatus);
+    }
+
+    /** 그 가게 상품이 모두 환불될 때, 마지막 환불에 배송비를 얹는다. 주문 행을 잠근 상태에서 부른다. */
+    private long shippingToReturn(long itemId) {
+        Long fee = shipping.findFeeOfItem(itemId);
+        if (fee == null) {
+            return 0;
+        }
+        // 결과를 모르는 환불이 있으면 마지막인지 정할 수 없다
+        if (shipping.hasSiblingRefundInProgress(itemId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "같은 가게 상품의 환불이 처리 중입니다. 잠시 후 다시 시도해 주세요");
+        }
+        return shipping.countSiblingsNotRefunded(itemId) == 0 ? fee : 0;
     }
 
     /** 취소가 확인된 환불을 반영한다. 이미 처리된 환불이면 아무것도 하지 않고 null (재고가 두 번 늘지 않게). */

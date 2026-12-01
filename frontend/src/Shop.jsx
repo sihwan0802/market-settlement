@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import * as PortOne from '@portone/browser-sdk/v2';
 import { Feedback } from './Feedback.jsx';
-import { api, CATEGORY, dateTime, DELIVERY_STATUS, ORDER_STATUS, Pager, PRODUCT_STATUS, Table, usePage, won } from './common.jsx';
+import { api, CATEGORY, dateTime, DELIVERY_STATUS, ORDER_STATUS, Pager, PRODUCT_STATUS, shippingText, Table, usePage, won } from './common.jsx';
 
 // 상점 아이디와 채널 키는 브라우저에 노출되는 공개 값이다 (API 시크릿은 서버에만 있다)
 const STORE_ID = import.meta.env.VITE_PORTONE_STORE_ID;
@@ -152,9 +152,11 @@ export function ProductDetail({ id, token, role, run, fail, notify, addToCart })
   const [product, setProduct] = useState(null);
   const [quantity, setQuantity] = useState(1);
   const [wished, setWished] = useState(false);
+  const [policy, setPolicy] = useState(null);
 
   useEffect(() => {
     api(`/api/products/${id}`).then(setProduct).catch(fail);
+    api(`/api/products/${id}/shipping`).then(setPolicy).catch(() => {});
   }, [id]);
 
   useEffect(() => {
@@ -190,6 +192,7 @@ export function ProductDetail({ id, token, role, run, fail, notify, addToCart })
           <p className="price">{won(product.price)}</p>
           <dl>
             <dt>재고</dt><dd>{product.stock}개</dd>
+            {policy && <><dt>배송비</dt><dd>{shippingText(policy)}</dd></>}
             <dt>상태</dt><dd>{PRODUCT_STATUS[product.status] ?? product.status}</dd>
           </dl>
           {role === 'BUYER' && product.status === 'ON_SALE' && (
@@ -232,7 +235,19 @@ export function Cart({ token, run, notify, cart, setCart }) {
       setPicked(rows[0] ?? null);
     }).catch(() => {});
   }, [token]);
-  const total = cart.reduce((sum, i) => sum + i.price * i.quantity, 0);
+  const [quote, setQuote] = useState(null);
+  const items = cart.map((i) => ({ productId: i.id, quantity: i.quantity }));
+  const itemsKey = JSON.stringify(items);
+  useEffect(() => {
+    setQuote(null);
+    if (items.length === 0) return;
+    let stale = false;
+    // 팔지 않는 상품이 있으면 계산에 실패한다. 그때는 주문할 때 오류를 보여 준다
+    api('/api/orders/quote', { method: 'POST', token, body: { items } })
+      .then((q) => !stale && setQuote(q)).catch(() => {});
+    return () => { stale = true; };
+  }, [itemsKey, token]);
+  const total = quote?.total ?? cart.reduce((sum, i) => sum + i.price * i.quantity, 0);
   const stores = Object.entries(Object.groupBy(cart, (i) => i.storeName ?? '가게'));
 
   const change = (id, quantity) =>
@@ -330,6 +345,9 @@ export function Cart({ token, run, notify, cart, setCart }) {
         <aside className="summary">
           <h3>결제 금액</h3>
           <p><span>가게 {stores.length}곳, 상품 {cart.length}종</span><span>{cart.reduce((n, i) => n + i.quantity, 0)}개</span></p>
+          {quote?.stores.map((q, n) => (
+            <p key={n}><span>{q.storeName} 배송비</span><span>{q.shippingFee ? won(q.shippingFee) : '무료'}</span></p>
+          ))}
           <p className="grand"><span>합계</span><strong>{won(total)}</strong></p>
           <button className="primary big" disabled={busy}>{CAN_PAY ? '결제하기' : '주문하기'}</button>
         </aside>
@@ -366,7 +384,7 @@ export function Orders({ token, run, fail, notify }) {
   const refund = (orderId, itemId) => act(async () => {
     setRefunding(null);
     await api(`/api/orders/${orderId}/refunds`, { method: 'POST', token, body: { orderItemId: itemId } });
-    notify('환불이 처리되었습니다.');
+    notify('환불이 처리되었습니다. 배송비는 같은 가게 상품을 모두 환불하면 함께 돌려드립니다.');
   });
 
   const cancel = (orderId) => act(async () => {
@@ -460,7 +478,10 @@ export function Orders({ token, run, fail, notify }) {
                 <button onClick={() => setCanceling(null)}>아니오</button>
               </span>
             )}
-            <span>결제금액 <strong>{won(o.totalAmount)}</strong></span>
+            <span>
+              {o.totalAmount > o.items.reduce((n, i) => n + i.amount, 0) && `배송비 ${won(o.totalAmount - o.items.reduce((n, i) => n + i.amount, 0))} 포함 · `}
+              결제금액 <strong>{won(o.totalAmount)}</strong>
+            </span>
             {o.status === 'CREATED' && CAN_PAY && (
               <button className="primary" disabled={busy} onClick={() => pay(o)}>결제하기</button>
             )}

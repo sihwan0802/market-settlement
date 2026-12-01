@@ -3,12 +3,16 @@ package com.sihwan.market.order;
 import com.sihwan.market.order.OrderDtos.CreateRequest;
 import com.sihwan.market.order.OrderDtos.CreatedResponse;
 import com.sihwan.market.order.OrderDtos.Item;
+import com.sihwan.market.order.OrderDtos.Quote;
+import com.sihwan.market.order.OrderDtos.StoreQuote;
 import com.sihwan.market.order.OrderDtos.Shipping;
 import com.sihwan.market.product.Product;
 import com.sihwan.market.product.ProductMapper;
 import com.sihwan.market.product.StockReservation;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -22,9 +26,11 @@ public class OrderService {
 
     private final StockReservation reservation;
     private final TransactionTemplate tx;
+    private final ShippingMapper shipping;
 
     public OrderService(OrderMapper orders, ProductMapper products, StockReservation reservation,
-                        TransactionTemplate tx) {
+                        TransactionTemplate tx, ShippingMapper shipping) {
+        this.shipping = shipping;
         this.orders = orders;
         this.products = products;
         this.reservation = reservation;
@@ -51,6 +57,27 @@ public class OrderService {
         });
     }
 
+    public Quote quote(List<Item> items) {
+        Map<Long, Long> subtotals = new TreeMap<>();
+        for (Item item : items) {
+            Product p = onSale(item.productId());
+            subtotals.merge(p.sellerId(), p.price() * item.quantity(), Long::sum);
+        }
+        List<StoreQuote> stores = subtotals.entrySet().stream().map(e -> {
+            var policy = shipping.findPolicy(e.getKey());
+            return new StoreQuote(policy.storeName(), e.getValue(), policy.feeFor(e.getValue()), policy.freeShippingOver());
+        }).toList();
+        long goods = stores.stream().mapToLong(StoreQuote::subtotal).sum();
+        long fees = stores.stream().mapToLong(StoreQuote::shippingFee).sum();
+        return new Quote(goods, fees, goods + fees, stores);
+    }
+
+    private Product onSale(long productId) {
+        return products.findById(productId)
+                .filter(x -> "ON_SALE".equals(x.status()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "구매할 수 없는 상품입니다"));
+    }
+
     public CreatedResponse create(long buyerId, CreateRequest req) {
         // 선착순이 끝난 상품은 DB 연결을 잡기 전에 거절한다
         for (Item item : req.items()) {
@@ -71,10 +98,9 @@ public class OrderService {
         }
 
         long total = 0;
+        Map<Long, Long> subtotals = new TreeMap<>();
         for (Item item : items) {
-            Product p = products.findById(item.productId())
-                    .filter(x -> "ON_SALE".equals(x.status()))
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "구매할 수 없는 상품입니다"));
+            Product p = onSale(item.productId());
             if (reservation.reserve(p, item.quantity()) == StockReservation.Result.SOLD_OUT) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "재고가 부족합니다");
             }
@@ -83,7 +109,16 @@ public class OrderService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "재고가 부족합니다");
             }
             total += p.price() * item.quantity();
+            subtotals.merge(p.sellerId(), p.price() * item.quantity(), Long::sum);
         }
+        Map<Long, Long> fees = new TreeMap<>();
+        subtotals.forEach((sellerId, subtotal) -> {
+            long fee = shipping.findPolicy(sellerId).feeFor(subtotal);
+            if (fee > 0) {
+                fees.put(sellerId, fee);
+            }
+        });
+        total += fees.values().stream().mapToLong(Long::longValue).sum();
 
         Shipping to = req.shipping();
         long orderId = orders.insertOrder(buyerId, total, to == null ? null : to.recipient(),
@@ -92,6 +127,7 @@ public class OrderService {
             Product p = products.findById(item.productId()).orElseThrow();
             orders.insertItem(orderId, p.id(), p.sellerId(), p.price(), item.quantity(), p.price() * item.quantity());
         }
+        fees.forEach((sellerId, fee) -> shipping.insertOrderShipping(orderId, sellerId, fee));
         return new CreatedResponse(orderId, total);
     }
 }

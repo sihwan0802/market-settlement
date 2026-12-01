@@ -159,6 +159,41 @@ export function SellerSales({ token, run, fail, notify }) {
   );
 }
 
+export function SellerQuestions({ token, run, fail, notify }) {
+  const list = usePage('/api/seller/questions', { token, fail });
+
+  const answer = (e, id) => {
+    e.preventDefault();
+    const body = Object.fromEntries(new FormData(e.target));
+    run(async () => {
+      await api(`/api/seller/questions/${id}/answer`, { method: 'PUT', token, body });
+      list.reload();
+      notify('답변을 등록했습니다.');
+    });
+  };
+
+  return (
+    <section>
+      <h2>상품 문의</h2>
+      {list.rows?.length === 0 && <p className="empty">받은 문의가 없습니다.</p>}
+      <ul className="posts">
+        {list.rows?.map((q) => (
+          <li key={q.id}>
+            <p className="note"><a href={`#product/${q.productId}`}>{q.productName}</a> · {q.author} · {dateTime(q.createdAt)}</p>
+            <p>{q.content}</p>
+            {/* key에 답변 시각을 넣어, 저장 뒤 입력칸이 새 답변으로 다시 만들어지게 한다 */}
+            <form key={q.answeredAt ?? 'new'} className="stack post-form" onSubmit={(e) => answer(e, q.id)}>
+              <label>답변<textarea name="content" maxLength={1000} rows={2} defaultValue={q.answer ?? ''} required /></label>
+              <button>{q.answer ? '답변 수정' : '답변 등록'}</button>
+            </form>
+          </li>
+        ))}
+      </ul>
+      <Pager {...list} />
+    </section>
+  );
+}
+
 export function Settlements({ token, fail }) {
   const [rows, setRows] = useState(null);
 

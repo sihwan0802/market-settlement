@@ -20,6 +20,9 @@
 ## ER 다이어그램
 ```mermaid
 erDiagram
+    ORDER_ITEM ||--o| REVIEW : "reviewed by"
+    PRODUCT ||--o{ REVIEW : has
+    PRODUCT ||--o{ QUESTION : has
     MEMBER ||--o{ ADDRESS : saves
     MEMBER ||--o{ WISH : likes
     PRODUCT ||--o{ WISH : "liked by"
@@ -131,6 +134,8 @@ erDiagram
 ```
 
 구매자 부가 테이블(탈퇴하면 삭제): `address(member_id, recipient, phone, address)` 회원당 10개까지, `wish(member_id, product_id)` 기본키로 중복 방지.
+
+리뷰는 주문 항목당 한 건(`review.order_item_id` 유니크, 수령확인 뒤에만), 문의는 `question(product_id, member_id, content, answer)`.
 
 ## 정산 계산식
 ```

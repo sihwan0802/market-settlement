@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import * as PortOne from '@portone/browser-sdk/v2';
+import { Feedback } from './Feedback.jsx';
 import { api, CATEGORY, dateTime, DELIVERY_STATUS, ORDER_STATUS, Pager, PRODUCT_STATUS, Table, usePage, won } from './common.jsx';
 
 // 상점 아이디와 채널 키는 브라우저에 노출되는 공개 값이다 (API 시크릿은 서버에만 있다)
@@ -215,6 +216,7 @@ export function ProductDetail({ id, token, role, run, fail, notify, addToCart })
           <p className="description">{product.description}</p>
         </>
       )}
+      <Feedback productId={id} token={token} role={role} run={run} fail={fail} notify={notify} />
     </section>
   );
 }
@@ -341,6 +343,7 @@ export function Orders({ token, run, fail, notify }) {
   const [busy, setBusy] = useState(false);
   const [refunding, setRefunding] = useState(null); // 환불 확인 중인 주문 항목 id
   const [canceling, setCanceling] = useState(null); // 취소 확인 중인 주문 id
+  const [reviewing, setReviewing] = useState(null); // 리뷰를 쓰는 중인 주문 항목 id
 
   const act = (task) => run(async () => {
     setBusy(true);
@@ -377,6 +380,21 @@ export function Orders({ token, run, fail, notify }) {
     notify('수령확인했습니다.');
   });
 
+  const writeReview = (e, orderId, itemId) => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(e.target));
+    act(async () => {
+      await api(`/api/orders/${orderId}/items/${itemId}/review`, { method: 'POST', token, body: { ...f, rating: Number(f.rating) } });
+      setReviewing(null);
+      notify('리뷰를 등록했습니다.');
+    });
+  };
+
+  const removeReview = (orderId, itemId) => act(async () => {
+    await api(`/api/orders/${orderId}/items/${itemId}/review`, { method: 'DELETE', token });
+    notify('리뷰를 삭제했습니다.');
+  });
+
   const paid = (o) => o.status === 'PAID' || o.status === 'PARTIAL_REFUNDED';
   const canRefund = (o, i) => paid(o) && !i.refunded && i.deliveryStatus === 'READY';
 
@@ -393,8 +411,9 @@ export function Orders({ token, run, fail, notify }) {
           <table>
             <tbody>
               {o.items.map((i) => (
-                <tr key={i.id}>
-                  <td>{i.productName}</td>
+                <Fragment key={i.id}>
+                <tr>
+                  <td><a href={`#product/${i.productId}`}>{i.productName}</a></td>
                   <td className="num">{i.quantity}개</td>
                   <td className="num">{won(i.amount)}</td>
                   <td>
@@ -404,6 +423,8 @@ export function Orders({ token, run, fail, notify }) {
                   <td className="actions">
                     {i.refunded && '환불'}
                     {i.deliveryStatus === 'SHIPPED' && <button disabled={busy} onClick={() => receive(o.id, i.id)}>수령확인</button>}
+                    {i.deliveryStatus === 'DELIVERED' && !i.reviewed && <button onClick={() => setReviewing(reviewing === i.id ? null : i.id)}>리뷰쓰기</button>}
+                    {i.reviewed && <button disabled={busy} onClick={() => removeReview(o.id, i.id)}>리뷰삭제</button>}
                     {canRefund(o, i) && refunding !== i.id && <button onClick={() => setRefunding(i.id)}>환불</button>}
                     {canRefund(o, i) && refunding === i.id && (
                       <>
@@ -414,6 +435,18 @@ export function Orders({ token, run, fail, notify }) {
                     )}
                   </td>
                 </tr>
+                {reviewing === i.id && !i.reviewed && (
+                  <tr>
+                    <td colSpan={5}>
+                      <form className="stack post-form" onSubmit={(e) => writeReview(e, o.id, i.id)}>
+                        <label>평점<select name="rating" defaultValue="5">{[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n}점</option>)}</select></label>
+                        <label>내용<textarea name="content" maxLength={1000} rows={3} required /></label>
+                        <button className="primary" disabled={busy}>등록</button>
+                      </form>
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               ))}
             </tbody>
           </table>

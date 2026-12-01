@@ -82,8 +82,13 @@ public interface OrderMapper {
     @Select("<script>SELECT oi.id, oi.order_id, oi.product_id, p.name || COALESCE(' (' || oi.option_name || ')', '') AS product_name, oi.unit_price, oi.quantity, oi.amount, "
             + "EXISTS (SELECT 1 FROM refund r WHERE r.order_item_id = oi.id AND r.status != 'FAILED') AS refunded, "
             + "oi.delivery_status, oi.tracking_no, "
-            + "EXISTS (SELECT 1 FROM review v WHERE v.order_item_id = oi.id) AS reviewed "
+            + "EXISTS (SELECT 1 FROM review v WHERE v.order_item_id = oi.id) AS reviewed, "
+            + "rr.type AS return_type, rr.status AS return_status, rr.reply AS return_reply, "
+            + "COALESCE(oi.delivery_status = 'SHIPPED' OR (oi.delivery_status = 'DELIVERED' "
+            + "AND oi.delivered_at &gt; now() - interval '7 days'), FALSE) AS returnable "
             + "FROM order_item oi JOIN product p ON p.id = oi.product_id "
+            + "LEFT JOIN LATERAL (SELECT type, status, reply FROM return_request "
+            + "  WHERE order_item_id = oi.id ORDER BY id DESC LIMIT 1) rr ON TRUE "
             + "WHERE oi.order_id IN <foreach collection='ids' item='i' open='(' separator=',' close=')'>#{i}</foreach> "
             + "ORDER BY oi.id</script>")
     List<OrderDtos.ItemRow> findItemsByOrderIds(@Param("ids") List<Long> ids);
@@ -98,7 +103,7 @@ public interface OrderMapper {
             + "AND NOT EXISTS (SELECT 1 FROM refund r WHERE r.order_item_id = oi.id AND r.status <> 'FAILED')")
     int ship(@Param("itemId") long itemId, @Param("trackingNo") String trackingNo);
 
-    @Update("UPDATE order_item SET delivery_status = 'DELIVERED' "
+    @Update("UPDATE order_item SET delivery_status = 'DELIVERED', delivered_at = now() "
             + "WHERE id = #{itemId} AND order_id = #{orderId} AND delivery_status = 'SHIPPED'")
     int receive(@Param("orderId") long orderId, @Param("itemId") long itemId);
 

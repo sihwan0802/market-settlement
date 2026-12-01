@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import * as PortOne from '@portone/browser-sdk/v2';
 import { Feedback } from './Feedback.jsx';
-import { api, CATEGORY, dateTime, DELIVERY_STATUS, ORDER_STATUS, Pager, PRODUCT_STATUS, shippingText, Table, usePage, won } from './common.jsx';
+import { api, CATEGORY, dateTime, DELIVERY_STATUS, ORDER_STATUS, Pager, PRODUCT_STATUS, RETURN_REASON, RETURN_STATUS, RETURN_TYPE, shippingText, Table, usePage, won } from './common.jsx';
 
 // 상점 아이디와 채널 키는 브라우저에 노출되는 공개 값이다 (API 시크릿은 서버에만 있다)
 const STORE_ID = import.meta.env.VITE_PORTONE_STORE_ID;
@@ -377,6 +377,32 @@ export function Cart({ token, run, notify, cart, setCart }) {
   );
 }
 
+function ReturnForm({ busy, onSubmit }) {
+  const [reason, setReason] = useState('CHANGE_OF_MIND');
+  return (
+    <form className="stack post-form" onSubmit={onSubmit}>
+      <label>사유
+        <select name="reason" value={reason} onChange={(e) => setReason(e.target.value)}>
+          {Object.entries(RETURN_REASON).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </label>
+      <label>처리 방법
+        <select name="type" key={reason}>
+          <option value="RETURN">반품 (환불)</option>
+          {reason !== 'CHANGE_OF_MIND' && <option value="EXCHANGE">교환 (같은 상품 재발송)</option>}
+        </select>
+      </label>
+      <label>상세 내용<textarea name="detail" maxLength={500} rows={3} required /></label>
+      <p className="note">
+        {reason === 'CHANGE_OF_MIND'
+          ? '단순변심 반품은 가게 배송비를 환불 금액에서 뺍니다.'
+          : '불량·오배송은 판매자가 배송비를 부담합니다.'} 판매자가 상품을 받은 뒤 처리됩니다.
+      </p>
+      <button className="primary" disabled={busy}>신청</button>
+    </form>
+  );
+}
+
 export function Orders({ token, run, fail, notify }) {
   const list = usePage('/api/orders', { token, fail });
   const [busy, setBusy] = useState(false);
@@ -434,8 +460,26 @@ export function Orders({ token, run, fail, notify }) {
     notify('리뷰를 삭제했습니다.');
   });
 
+  const [returning, setReturning] = useState(null); // 반품·교환을 신청하는 중인 주문 항목 id
+
+  const requestReturn = (e, orderId, itemId) => {
+    e.preventDefault();
+    const body = Object.fromEntries(new FormData(e.target));
+    act(async () => {
+      await api(`/api/orders/${orderId}/items/${itemId}/return`, { method: 'POST', token, body });
+      setReturning(null);
+      notify(`${RETURN_TYPE[body.type]}을 신청했습니다.`);
+    });
+  };
+
+  const cancelReturn = (orderId, itemId) => act(async () => {
+    await api(`/api/orders/${orderId}/items/${itemId}/return`, { method: 'DELETE', token });
+    notify('신청을 취소했습니다.');
+  });
+
   const paid = (o) => o.status === 'PAID' || o.status === 'PARTIAL_REFUNDED';
   const canRefund = (o, i) => paid(o) && !i.refunded && i.deliveryStatus === 'READY';
+  const canReturn = (o, i) => paid(o) && !i.refunded && i.returnable && i.returnStatus !== 'REQUESTED';
 
   return (
     <section>
@@ -458,9 +502,17 @@ export function Orders({ token, run, fail, notify }) {
                   <td>
                     {paid(o) && !i.refunded && DELIVERY_STATUS[i.deliveryStatus]}
                     {i.trackingNo && ` (송장 ${i.trackingNo})`}
+                    {i.returnStatus && i.returnStatus !== 'CANCELED' && (
+                      <div className="note">
+                        {RETURN_TYPE[i.returnType]} {RETURN_STATUS[i.returnStatus]}
+                        {i.returnReply && `: ${i.returnReply}`}
+                      </div>
+                    )}
                   </td>
                   <td className="actions">
                     {i.refunded && '환불'}
+                    {canReturn(o, i) && <button onClick={() => setReturning(returning === i.id ? null : i.id)}>반품·교환</button>}
+                    {i.returnStatus === 'REQUESTED' && !i.refunded && <button disabled={busy} onClick={() => cancelReturn(o.id, i.id)}>신청취소</button>}
                     {i.deliveryStatus === 'SHIPPED' && <button disabled={busy} onClick={() => receive(o.id, i.id)}>수령확인</button>}
                     {i.deliveryStatus === 'DELIVERED' && !i.reviewed && <button onClick={() => setReviewing(reviewing === i.id ? null : i.id)}>리뷰쓰기</button>}
                     {i.reviewed && <button disabled={busy} onClick={() => removeReview(o.id, i.id)}>리뷰삭제</button>}
@@ -474,6 +526,11 @@ export function Orders({ token, run, fail, notify }) {
                     )}
                   </td>
                 </tr>
+                {returning === i.id && canReturn(o, i) && (
+                  <tr>
+                    <td colSpan={5}><ReturnForm busy={busy} onSubmit={(e) => requestReturn(e, o.id, i.id)} /></td>
+                  </tr>
+                )}
                 {reviewing === i.id && !i.reviewed && (
                   <tr>
                     <td colSpan={5}>

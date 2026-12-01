@@ -38,11 +38,13 @@ public final class OrderDtos {
                            String recipient, String phone, String address) {}
 
     public record ItemRow(long id, long orderId, long productId, String productName, long unitPrice, int quantity, long amount,
-                          boolean refunded, String deliveryStatus, String trackingNo, boolean reviewed) {}
+                          boolean refunded, String deliveryStatus, String trackingNo, boolean reviewed,
+                          String returnType, String returnStatus, String returnReply, boolean returnable) {}
 
     /** refunded: 환불이 접수됐거나 끝난 항목 */
     public record ItemView(long id, long productId, String productName, long unitPrice, int quantity, long amount,
-                           boolean refunded, String deliveryStatus, String trackingNo, boolean reviewed) {}
+                           boolean refunded, String deliveryStatus, String trackingNo, boolean reviewed,
+                           String returnType, String returnStatus, String returnReply, boolean returnable) {}
 
     public record OrderView(long id, String status, long totalAmount, OffsetDateTime orderedAt,
                             String recipient, String phone, String address, List<ItemView> items) {}

@@ -75,11 +75,17 @@ export default function App() {
     else notify('로그인 후 주문내역에서 결제 상태를 확인해 주세요.');
   }, []);
 
-  const addToCart = (product, quantity) => setCart((items) => {
-    const found = items.find((i) => i.id === product.id);
-    return found
-      ? items.map((i) => (i === found ? { ...i, quantity: i.quantity + quantity } : i))
-      : [...items, { id: product.id, name: product.name, price: product.price, storeName: product.storeName, quantity }];
+  const addToCart = (product, quantity, option) => setCart((items) => {
+    const found = items.find((i) => i.id === product.id && i.optionId === option?.id);
+    if (found) return items.map((i) => (i === found ? { ...i, quantity: i.quantity + quantity } : i));
+    return [...items, {
+      id: product.id,
+      optionId: option?.id,
+      name: option ? `${product.name} (${option.name})` : product.name,
+      price: product.price + (option?.extraPrice ?? 0),
+      storeName: product.storeName,
+      quantity,
+    }];
   });
 
   const menu = token ? MENU[role] ?? [] : [['', '전체 상품']];

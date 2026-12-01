@@ -12,7 +12,8 @@ import java.util.List;
 public final class OrderDtos {
     private OrderDtos() {}
 
-    public record Item(long productId, @Min(1) int quantity) {}
+    /** 옵션이 있는 상품은 optionId가 필수다. */
+    public record Item(long productId, @Min(1) int quantity, Long optionId) {}
 
     /** 배송지가 없는 주문도 받지만, 그런 주문은 발송 처리를 할 수 없다. */
     public record CreateRequest(@NotEmpty @Valid List<Item> items, @Valid Shipping shipping) {}

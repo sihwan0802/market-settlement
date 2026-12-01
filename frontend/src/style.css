@@ -37,9 +37,9 @@ button.link { border: 0; padding: 0; background: none; text-decoration: underlin
 label { display: grid; gap: 6px; color: var(--sub); font-size: 0.9rem; }
 label input, label select, label textarea { color: var(--ink); font-size: 1rem; }
 .stack { display: grid; gap: 14px; max-width: 380px; }
-form.inline { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+form.inline, .option-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
 form.inline label.full { flex-basis: 100%; }
-form.inline input[type="number"] { width: 8rem; }
+form.inline input[type="number"], .option-row input[type="number"] { width: 8rem; }
 
 table { width: 100%; border-collapse: collapse; }
 thead th { border-bottom: 1px solid var(--ink); font-weight: 400; color: var(--sub); font-size: 0.87rem; }

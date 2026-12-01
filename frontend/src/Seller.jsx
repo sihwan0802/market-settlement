@@ -31,10 +31,55 @@ function ShippingPolicy({ token, run, fail, notify }) {
   );
 }
 
+function Options({ product, token, run, fail, notify, onClose }) {
+  const [rows, setRows] = useState(null);
+  const load = () => api(`/api/products/${product.id}/options`)
+    .then((list) => setRows(list.map((o) => ({ ...o, key: o.id })))).catch(fail);
+  useEffect(() => {
+    load();
+  }, [product.id]);
+  if (!rows) return null;
+
+  const set = (key, patch) => setRows(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  const input = (r, field, props) => (
+    <input required value={r[field]} onChange={(e) => set(r.key, { [field]: e.target.value })} {...props} />
+  );
+  const save = (e) => {
+    e.preventDefault();
+    run(async () => {
+      const options = rows.map(({ id, name, extraPrice, stock }) => ({ id, name, extraPrice: Number(extraPrice), stock: Number(stock) }));
+      await api(`/api/products/${product.id}/options`, { method: 'PUT', token, body: { options } });
+      await load();
+      notify('옵션을 저장했습니다.');
+    });
+  };
+
+  return (
+    <form onSubmit={save}>
+      <h3>{product.name} 옵션</h3>
+      <p className="note">옵션이 있으면 재고는 옵션별로 관리합니다. 추가금은 상품 가격에 더해집니다.</p>
+      {rows.map((r) => (
+        <div className="option-row" key={r.key}>
+          <label>옵션명{input(r, 'name', { maxLength: 50, placeholder: '블랙/L' })}</label>
+          <label>추가금{input(r, 'extraPrice', { type: 'number', min: 0 })}</label>
+          <label>재고{input(r, 'stock', { type: 'number', min: 0 })}</label>
+          <button type="button" onClick={() => setRows(rows.filter((x) => x !== r))}>빼기</button>
+        </div>
+      ))}
+      <p className="actions">
+        <button type="button" onClick={() => setRows([...rows, { key: crypto.randomUUID(), name: '', extraPrice: 0, stock: 0 }])}>옵션 추가</button>
+        <button className="primary">옵션 저장</button>
+        <button type="button" onClick={onClose}>닫기</button>
+      </p>
+    </form>
+  );
+}
+
 export function SellerProducts({ token, run, fail, notify }) {
   const list = usePage('/api/seller/products', { token, fail });
   const [editing, setEditing] = useState(null);
   const [removing, setRemoving] = useState(null);
+  const [optionsOf, setOptionsOf] = useState(null);
 
   // 고른 파일이 있으면 먼저 올리고 그 주소를 쓴다
   const upload = async (file) => {
@@ -145,6 +190,7 @@ export function SellerProducts({ token, run, fail, notify }) {
                 ) : (
                   <>
                     <button type="button" onClick={() => setEditing({ ...p })}>수정</button>
+                    {!p.flashSale && <button type="button" onClick={() => setOptionsOf(p)}>옵션</button>}
                     <button onClick={() => setRemoving(p.id)}>삭제</button>
                   </>
                 )}
@@ -153,6 +199,10 @@ export function SellerProducts({ token, run, fail, notify }) {
           ))}
         </Table>
         <Pager {...list} />
+        {optionsOf && (
+          <Options key={optionsOf.id} product={optionsOf} token={token} run={run} fail={fail}
+            notify={(text) => { list.reload(); notify(text); }} onClose={() => setOptionsOf(null)} />
+        )}
       </section>
     </>
   );

@@ -36,7 +36,7 @@ public interface SettlementMapper {
     List<AdminSettlementView> findAll(@Param("size") int size, @Param("offset") int offset);
 
     @Select("SELECT si.source_type, COALESCE(oi.order_id, os.order_id) AS order_id, "
-            + "COALESCE(p.name, '배송비') AS product_name, si.amount "
+            + "COALESCE(p.name || COALESCE(' (' || oi.option_name || ')', ''), '배송비') AS product_name, si.amount "
             + "FROM settlement_item si "
             + "LEFT JOIN refund r ON si.source_type = 'REFUND' AND r.id = si.source_id "
             + "LEFT JOIN order_item oi ON oi.id = CASE si.source_type WHEN 'SALE' THEN si.source_id "

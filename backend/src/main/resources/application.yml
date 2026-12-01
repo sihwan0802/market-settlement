@@ -5,6 +5,11 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/market}
     username: ${DB_USER:market}
     password: ${DB_PASSWORD:market}
+  servlet:
+    multipart:
+      # 상품 사진 2MB 제한. 요청에는 여유를 둔다
+      max-file-size: 2MB
+      max-request-size: 3MB
   data:
     redis:
       host: ${REDIS_HOST:localhost}

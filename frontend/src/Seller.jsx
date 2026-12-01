@@ -6,13 +6,23 @@ export function SellerProducts({ token, run, fail, notify }) {
   const [editing, setEditing] = useState(null);
   const [removing, setRemoving] = useState(null);
 
+  // 고른 파일이 있으면 먼저 올리고 그 주소를 쓴다
+  const upload = async (file) => {
+    if (!file?.size) return undefined;
+    if (file.size > 2 * 1024 * 1024) throw new Error('사진은 2MB까지 올릴 수 있습니다');
+    const body = new FormData();
+    body.append('file', file);
+    return (await api('/api/seller/images', { method: 'POST', token, body })).url;
+  };
+
   const create = (e) => {
     e.preventDefault();
     const form = e.target;
-    const f = Object.fromEntries(new FormData(form));
+    const { photo, ...f } = Object.fromEntries(new FormData(form));
     run(async () => {
+      const imageUrl = await upload(photo);
       await api('/api/products', {
-        method: 'POST', token, body: { ...f, price: Number(f.price), stock: Number(f.stock), flashSale: false },
+        method: 'POST', token, body: { ...f, imageUrl, price: Number(f.price), stock: Number(f.stock), flashSale: false },
       });
       form.reset();
       list.setPage(0);
@@ -24,7 +34,8 @@ export function SellerProducts({ token, run, fail, notify }) {
   const save = (e) => {
     e.preventDefault();
     run(async () => {
-      const { id, name, price, stock, status, description, imageUrl, category } = editing;
+      const { id, name, price, stock, status, description, category, photo } = editing;
+      const imageUrl = (await upload(photo)) ?? editing.imageUrl;
       await api(`/api/products/${id}`, {
         method: 'PUT', token, body: { name, price: Number(price), stock: Number(stock), status, description, imageUrl, category },
       });
@@ -57,7 +68,7 @@ export function SellerProducts({ token, run, fail, notify }) {
           <label>카테고리<select name="category" defaultValue="ETC">{categoryOptions}</select></label>
           <label>가격<input name="price" type="number" min={0} required /></label>
           <label>재고<input name="stock" type="number" min={0} required /></label>
-          <label className="full">이미지 주소 (선택)<input name="imageUrl" type="url" maxLength={500} placeholder="https://" /></label>
+          <label className="full">상품 사진 (선택, JPG·PNG·WEBP 2MB까지)<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" /></label>
           <label className="full">설명 (선택)<textarea name="description" maxLength={2000} rows={4} /></label>
           <button className="primary">등록</button>
         </form>
@@ -71,7 +82,7 @@ export function SellerProducts({ token, run, fail, notify }) {
               <td>
                 {field('name', { maxLength: 200, 'aria-label': '상품명' })}
                 <select value={editing.category} aria-label="카테고리" onChange={(e) => setEditing({ ...editing, category: e.target.value })}>{categoryOptions}</select>
-                {field('imageUrl', { type: 'url', maxLength: 500, required: false, placeholder: '이미지 주소', 'aria-label': '이미지 주소' })}
+                <input type="file" accept="image/jpeg,image/png,image/webp" aria-label="새 상품 사진" onChange={(e) => setEditing({ ...editing, photo: e.target.files[0] })} />
                 <textarea form="edit" maxLength={2000} rows={3} placeholder="설명" aria-label="설명" value={editing.description}
                   onChange={(e) => setEditing({ ...editing, description: e.target.value })} />
               </td>

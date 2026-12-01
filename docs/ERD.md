@@ -137,6 +137,8 @@ erDiagram
 
 리뷰는 주문 항목당 한 건(`review.order_item_id` 유니크, 수령확인 뒤에만), 문의는 `question(product_id, member_id, content, answer)`.
 
+상품 사진은 `image(member_id, content_type, data)`에 저장하고 `product.image_url`이 `/api/images/{id}`를 가리킨다.
+
 ## 정산 계산식
 ```
 gross_sales   = Σ 전일 PAID 주문의 order_item.amount (해당 판매자)

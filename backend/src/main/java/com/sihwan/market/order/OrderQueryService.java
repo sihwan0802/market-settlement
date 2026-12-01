@@ -50,7 +50,8 @@ public class OrderQueryService {
         Map<Long, List<ItemView>> items = orders.findItemsByOrderIds(rows.stream().map(OrderRow::id).toList())
                 .stream().collect(Collectors.groupingBy(ItemRow::orderId, Collectors.mapping(
                         i -> new ItemView(i.id(), i.productId(), i.productName(), i.unitPrice(), i.quantity(), i.amount(),
-                                i.refunded(), i.deliveryStatus(), i.trackingNo(), i.reviewed()),
+                                i.refunded(), i.deliveryStatus(), i.trackingNo(), i.reviewed(),
+                                i.returnType(), i.returnStatus(), i.returnReply(), i.returnable()),
                         Collectors.toList())));
         return rows.stream().map(r -> new OrderView(r.id(), r.status(), r.totalAmount(), r.orderedAt(),
                 r.recipient(), r.phone(), r.address(), items.getOrDefault(r.id(), List.of()))).toList();

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, CATEGORY, dateTime, DELIVERY_STATUS, ORDER_STATUS, Pager, PRODUCT_STATUS, SETTLEMENT_STATUS, Table, usePage, won } from './common.jsx';
+import { api, CATEGORY, dateTime, DELIVERY_STATUS, ORDER_STATUS, Pager, PRODUCT_STATUS, RETURN_REASON, RETURN_STATUS, RETURN_TYPE, SETTLEMENT_STATUS, Table, usePage, won } from './common.jsx';
 
 function ShippingPolicy({ token, run, fail, notify }) {
   const [policy, setPolicy] = useState(null);
@@ -246,6 +246,60 @@ export function SellerSales({ token, run, fail, notify }) {
           </tr>
         )}
       </Table>
+      <Pager {...list} />
+    </section>
+  );
+}
+
+export function SellerReturns({ token, run, fail, notify }) {
+  const list = usePage('/api/seller/returns', { token, fail });
+
+  const act = (path, body, done) => run(async () => {
+    try {
+      await api(`/api/seller/returns/${path}`, { method: 'POST', token, body });
+      notify(done);
+    } finally {
+      list.reload();
+    }
+  });
+  const complete = (e, r) => {
+    e.preventDefault();
+    const trackingNo = new FormData(e.target).get('trackingNo') || null;
+    act(`${r.id}/complete`, { trackingNo }, r.type === 'RETURN' ? '환불했습니다.' : '재발송 처리했습니다.');
+  };
+  const reject = (e, id) => {
+    e.preventDefault();
+    act(`${id}/reject`, Object.fromEntries(new FormData(e.target)), '신청을 거절했습니다.');
+  };
+
+  return (
+    <section>
+      <h2>반품·교환</h2>
+      {list.rows?.length === 0 && <p className="empty">받은 신청이 없습니다.</p>}
+      <ul className="posts">
+        {list.rows?.map((r) => (
+          <li key={r.id}>
+            <p className="note">주문 {r.orderId}번 · {dateTime(r.requestedAt)} · {RETURN_TYPE[r.type]} {RETURN_STATUS[r.status]}</p>
+            <p>{r.productName} {r.quantity}개 · {won(r.amount)}</p>
+            <p>{RETURN_REASON[r.reason]}: {r.detail}</p>
+            {r.recipient && <p className="note">{r.recipient}, {r.phone}, {r.address}</p>}
+            {r.returnFee > 0 && <p className="note">반품 배송비 {won(r.returnFee)}을 빼고 환불합니다.</p>}
+            {r.reply && <p className="answer">거절 사유: {r.reply}</p>}
+            {r.status === 'REQUESTED' && (
+              <>
+                <form className="inline" onSubmit={(e) => complete(e, r)}>
+                  {r.type === 'EXCHANGE' && <input name="trackingNo" maxLength={50} placeholder="재발송 송장번호(선택)" aria-label="재발송 송장번호" />}
+                  <button className="primary">{r.type === 'RETURN' ? '회수 확인 후 환불' : '회수 확인 후 재발송'}</button>
+                </form>
+                <form className="inline" onSubmit={(e) => reject(e, r.id)}>
+                  <input name="reply" maxLength={500} placeholder="거절 사유" aria-label="거절 사유" required />
+                  <button>거절</button>
+                </form>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
       <Pager {...list} />
     </section>
   );

@@ -20,6 +20,7 @@
 ## ER 다이어그램
 ```mermaid
 erDiagram
+    ORDER_ITEM ||--o{ RETURN_REQUEST : returns
     PRODUCT ||--o{ PRODUCT_OPTION : offers
     PRODUCT_OPTION |o--o{ ORDER_ITEM : chosen
     ORDERS ||--o{ ORDER_SHIPPING : charges
@@ -147,6 +148,11 @@ erDiagram
 - 옵션이 있는 상품은 재고를 `product_option`에서 차감·복구하고, 단가는 상품 가격 + 추가금이다.
 - `order_item`에 옵션 id와 주문 시점 옵션 이름을 남긴다. 지운 옵션은 `active=false`.
 - 선착순 상품(Redis 선점)은 옵션을 둘 수 없다.
+
+## 반품·교환
+- 발송됐거나 수령확인 후 7일 안인 상품만 신청. 판매자가 회수 확인하면 반품은 환불, 교환은 같은 상품 재발송.
+- 단순변심은 반품만 가능하고 가게 배송비를 환불액에서 뺀다 (`refund.shipping_fee`가 음수일 수 있다).
+- 불량품은 돌려받아도 재고에 넣지 않는다.
 
 ## 배송비
 - 가게별 배송비와 무료 기준. 주문 시점 금액을 `order_shipping`에 고정한다.

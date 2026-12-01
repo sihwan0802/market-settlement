@@ -16,6 +16,9 @@ export const PRODUCT_STATUS = { ON_SALE: '판매중', SOLD_OUT: '품절' };
 export const SETTLEMENT_STATUS = { PENDING: '확정 대기', APPROVED: '확정', PAID: '지급완료' };
 export const shippingText = (p) => !p.shippingFee ? '무료'
   : `${won(p.shippingFee)}${p.freeShippingOver ? ` (${won(p.freeShippingOver)} 이상 무료)` : ''}`;
+export const RETURN_TYPE = { RETURN: '반품', EXCHANGE: '교환' };
+export const RETURN_REASON = { CHANGE_OF_MIND: '단순변심', DEFECT: '상품 불량', WRONG_ITEM: '오배송' };
+export const RETURN_STATUS = { REQUESTED: '요청중', COMPLETED: '완료', REJECTED: '거절', CANCELED: '취소' };
 export const CATEGORY = { FASHION: '패션', BEAUTY: '뷰티', FOOD: '식품', LIVING: '생활', DIGITAL: '디지털', HOBBY: '취미', ETC: '기타' };
 export const DELIVERY_STATUS = { READY: '배송준비', SHIPPED: '배송중', DELIVERED: '수령완료' };
 

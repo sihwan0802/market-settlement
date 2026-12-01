@@ -28,12 +28,14 @@ public class RefundService {
     private final TransactionTemplate tx;
     private final StockReservation reservation;
     private final ShippingMapper shipping;
+    private final ReturnMapper returns;
 
     private record Accepted(long id, long amount) {}
 
     public RefundService(OrderMapper orders, PaymentMapper payments, RefundMapper refunds,
                          PortOneClient portOne, TransactionTemplate tx, StockReservation reservation,
-                         ShippingMapper shipping) {
+                         ShippingMapper shipping, ReturnMapper returns) {
+        this.returns = returns;
         this.shipping = shipping;
         this.reservation = reservation;
         this.orders = orders;
@@ -52,19 +54,39 @@ public class RefundService {
         }
         OrderItem item = orders.findItem(orderId, req.orderItemId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "주문 항목이 없습니다"));
+        String reason = req.reason() == null || req.reason().isBlank() ? DEFAULT_REASON : req.reason();
+        return execute(item, reason, 0, () -> {
+            if (!"READY".equals(orders.findItem(orderId, item.id()).orElseThrow().deliveryStatus())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "발송된 상품은 반품을 신청해 주세요");
+            }
+        });
+    }
+
+    /** 반품 상품 회수를 확인한 환불. 반품 배송비만큼 덜 돌려준다. */
+    RefundResponse refundReturned(OrderItem item, long returnFee) {
+        return execute(item, "반품 회수 확인", returnFee, () -> {
+            if (!returns.hasOpen(item.id())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 처리한 신청입니다");
+            }
+        });
+    }
+
+    /** check는 주문 행을 잠근 상태에서 부른다. */
+    private RefundResponse execute(OrderItem item, String reason, long returnFee, Runnable check) {
+        long orderId = item.orderId();
         Payment payment = payments.findPaidByOrderId(orderId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "환불할 결제가 없습니다"));
-        String reason = req.reason() == null || req.reason().isBlank() ? DEFAULT_REASON : req.reason();
 
         Accepted accepted;
         try {
             // 발송 처리와 겹치지 않게 주문 행을 잠그고 배송 상태를 확인한 뒤 환불을 접수한다
             accepted = tx.execute(s -> {
                 orders.lockById(orderId);
-                if (!"READY".equals(orders.findItem(orderId, item.id()).orElseThrow().deliveryStatus())) {
-                    throw new ResponseStatusException(HttpStatus.CONFLICT, "발송된 상품은 환불할 수 없습니다");
-                }
-                long fee = shippingToReturn(item.id());
+                check.run();
+                long outbound = shippingToReturn(item.id());
+                // 환불액은 0보다 커야 해서, 반품 배송비가 더 크면 1원은 남긴다
+                long charged = Math.min(returnFee, item.amount() + outbound - 1);
+                long fee = outbound - charged; // 음수면 판매자가 받는 반품 배송비 (수수료 없음)
                 long amount = item.amount() + fee;
                 return new Accepted(refunds.insertRequested(payment.id(), item.id(), amount, fee, reason), amount);
             });
@@ -111,11 +133,14 @@ public class RefundService {
             if (refunds.markCompleted(refundId) == 0) {
                 return null;
             }
-            if (item.optionId() == null) {
-                orders.increaseStock(item.productId(), item.quantity());
-            } else {
-                orders.increaseOptionStock(item.optionId(), item.quantity());
+            if (!returns.isReturningDefect(item.id())) {
+                if (item.optionId() == null) {
+                    orders.increaseStock(item.productId(), item.quantity());
+                } else {
+                    orders.increaseOptionStock(item.optionId(), item.quantity());
+                }
             }
+            returns.completeByItem(item.id()); // 복구 배치로 끝난 환불도 신청을 닫는다
             reservation.invalidateAfterCommit(item.productId());
             boolean all = refunds.countCompleted(orderId) >= orders.countItems(orderId);
             String status = all ? "REFUNDED" : "PARTIAL_REFUNDED";

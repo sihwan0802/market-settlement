@@ -9,7 +9,7 @@ public final class ProductDtos {
     private ProductDtos() {}
 
     private static final String CATEGORY = "FASHION|BEAUTY|FOOD|LIVING|DIGITAL|HOBBY|ETC";
-    private static final String IMAGE_URL = "^$|https?://\\S+";
+    private static final String IMAGE_URL = "^$|https?://\\S+|/api/images/[0-9]+";
 
     public record CreateRequest(
             @NotBlank @Size(max = 200) String name,

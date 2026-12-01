@@ -18,13 +18,14 @@ export const CATEGORY = { FASHION: '패션', BEAUTY: '뷰티', FOOD: '식품', L
 export const DELIVERY_STATUS = { READY: '배송준비', SHIPPED: '배송중', DELIVERED: '수령완료' };
 
 export async function api(path, { method = 'GET', body, token } = {}) {
+  const json = body && !(body instanceof FormData); // 파일은 FormData 그대로 보낸다
   const res = await fetch(path, {
     method,
     headers: {
-      ...(body && { 'Content-Type': 'application/json' }),
+      ...(json && { 'Content-Type': 'application/json' }),
       ...(token && { Authorization: `Bearer ${token}` }),
     },
-    body: body && JSON.stringify(body),
+    body: json ? JSON.stringify(body) : body,
   });
   const text = await res.text();
   const data = text ? JSON.parse(text) : null;

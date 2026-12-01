@@ -42,7 +42,7 @@ public class SecurityConfig {
                         // 화면(React 빌드 결과)은 앱이 static 으로 내보낸다
                         .requestMatchers(HttpMethod.GET, "/", "/index.html", "/assets/**").permitAll()
                         .requestMatchers("/api/auth/**", "/actuator/health/**", "/actuator/prometheus", "/api/webhooks/portone").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/products/**", "/api/products").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/products/**", "/api/products", "/api/images/*").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/products/*/questions").hasRole("BUYER")
                         .requestMatchers("/api/products/**", "/api/products").hasRole("SELLER")
                         .requestMatchers("/api/orders/**", "/api/orders").hasRole("BUYER")

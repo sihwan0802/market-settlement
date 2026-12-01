@@ -4,6 +4,7 @@ import com.sihwan.market.auth.AuthDtos.LoginRequest;
 import com.sihwan.market.auth.AuthDtos.PasswordChangeRequest;
 import com.sihwan.market.auth.AuthDtos.SignupRequest;
 import com.sihwan.market.auth.AuthDtos.TokenResponse;
+import com.sihwan.market.member.BuyerListMapper;
 import com.sihwan.market.member.Member;
 import com.sihwan.market.member.MemberMapper;
 import java.time.Duration;
@@ -26,11 +27,13 @@ public class AuthService {
     private static final Duration TOKEN_TTL = Duration.ofHours(1);
 
     private final MemberMapper members;
+    private final BuyerListMapper buyerLists;
     private final PasswordEncoder encoder;
     private final JwtEncoder jwtEncoder;
 
-    public AuthService(MemberMapper members, PasswordEncoder encoder, JwtEncoder jwtEncoder) {
+    public AuthService(MemberMapper members, BuyerListMapper buyerLists, PasswordEncoder encoder, JwtEncoder jwtEncoder) {
         this.members = members;
+        this.buyerLists = buyerLists;
         this.encoder = encoder;
         this.jwtEncoder = jwtEncoder;
     }
@@ -71,6 +74,8 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "발송 전인 주문이 있어 탈퇴할 수 없습니다");
         }
         members.eraseShipping(m.id());
+        buyerLists.deleteAddresses(m.id());
+        buyerLists.deleteWishes(m.id());
         members.withdraw(m.id());
     }
 

@@ -54,6 +54,9 @@ td textarea, td input + input { display: block; width: 100%; margin-top: 4px; bo
 
 .heading { margin-bottom: 28px; }
 .heading span { color: var(--sub); font-size: 0.87rem; }
+.wish { margin-top: 12px; }
+.stack + .stack { margin-top: 12px; }
+label.check { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; }
 .categories { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-bottom: 16px; }
 .categories a { color: var(--sub); }
 .categories a[aria-current] { color: var(--ink); font-weight: 600; }

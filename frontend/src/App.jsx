@@ -3,11 +3,11 @@ import { Login, MyPage } from './Account.jsx';
 import { AdminOrders, AdminRefunds, AdminSettlements } from './Admin.jsx';
 import { api } from './common.jsx';
 import { SellerProducts, SellerSales, Settlements } from './Seller.jsx';
-import { Cart, finishRedirect, Orders, ProductDetail, Products } from './Shop.jsx';
+import { Cart, finishRedirect, Orders, ProductDetail, Products, Wishes } from './Shop.jsx';
 
 // 화면 이름은 주소의 # 뒤에 둔다. 라우터 없이도 뒤로가기와 새로고침이 된다 (#product/3, #search/컵)
 const MENU = {
-  BUYER: [['', '전체 상품'], ['orders', '주문내역']],
+  BUYER: [['', '전체 상품'], ['orders', '주문내역'], ['wishes', '찜']],
   SELLER: [['', '전체 상품'], ['seller-products', '상품관리'], ['sales', '판매내역'], ['settlements', '정산내역']],
   ADMIN: [['', '전체 상품'], ['admin', '정산 관리'], ['admin-orders', '주문'], ['admin-refunds', '환불']],
 };
@@ -108,6 +108,7 @@ export default function App() {
     login: <Login {...shared} />,
     cart: <Cart {...shared} cart={cart} setCart={setCart} />,
     orders: <Orders {...shared} />,
+    wishes: <Wishes {...shared} />,
     'seller-products': <SellerProducts {...shared} />,
     sales: <SellerSales {...shared} />,
     settlements: <Settlements {...shared} />,

@@ -20,6 +20,9 @@
 ## ER 다이어그램
 ```mermaid
 erDiagram
+    MEMBER ||--o{ ADDRESS : saves
+    MEMBER ||--o{ WISH : likes
+    PRODUCT ||--o{ WISH : "liked by"
     MEMBER ||--o| SELLER : "is"
     MEMBER ||--o{ ORDERS : places
     SELLER ||--o{ PRODUCT : sells
@@ -126,6 +129,8 @@ erDiagram
         bigint amount "환불은 음수"
     }
 ```
+
+구매자 부가 테이블(탈퇴하면 삭제): `address(member_id, recipient, phone, address)` 회원당 10개까지, `wish(member_id, product_id)` 기본키로 중복 방지.
 
 ## 정산 계산식
 ```

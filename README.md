@@ -97,6 +97,7 @@ erDiagram
 | 결제·환불 | `POST /api/orders/{orderId}/payments`, `POST /api/orders/{orderId}/refunds`, PortOne 웹훅 `POST /api/webhooks/portone` |
 | 정산 (판매자 본인) | `GET /api/seller/settlements` |
 | 정산 (관리자) | `POST /api/admin/settlements`, `POST /api/admin/settlements/daily`, `GET /api/admin/settlements/missing`, `GET /api/admin/settlements/inconsistent`, 목록 `GET /api/admin/settlements`, 원천 내역 `GET /{id}/items`, 확정 `POST /{id}/approve` |
+| 배송지·찜 (구매자) | `GET/POST /api/me/addresses`, `DELETE /api/me/addresses/{id}`, `GET /api/me/wishes`, `GET/PUT/DELETE /api/me/wishes/{productId}` |
 | 주문·환불 (관리자) | `GET /api/admin/orders`, `GET /api/admin/refunds` |
 
 ## 실행 방법

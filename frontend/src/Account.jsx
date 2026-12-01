@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { api } from './common.jsx';
+import { useEffect, useState } from 'react';
+import { api, Table } from './common.jsx';
 
 export function Login({ run, login }) {
   const [signup, setSignup] = useState(false);
@@ -42,7 +42,35 @@ export function Login({ run, login }) {
   );
 }
 
-export function MyPage({ token, role, run, notify, login }) {
+function Addresses({ token, run, fail }) {
+  const [rows, setRows] = useState(null);
+  const load = () => api('/api/me/addresses', { token }).then(setRows).catch(fail);
+  useEffect(() => { load(); }, [token]);
+
+  const remove = (id) => run(async () => {
+    await api(`/api/me/addresses/${id}`, { method: 'DELETE', token });
+    await load();
+  });
+
+  return (
+    <section>
+      <h2>저장한 배송지</h2>
+      {rows?.length === 0 && <p className="empty">저장한 배송지가 없습니다. 주문할 때 저장할 수 있습니다.</p>}
+      <Table head={['받는 사람', '연락처', '주소', '']} rows={rows?.length ? rows : null}>
+        {(a) => (
+          <tr key={a.id}>
+            <td>{a.recipient}</td>
+            <td>{a.phone}</td>
+            <td>{a.address}</td>
+            <td className="actions"><button onClick={() => remove(a.id)}>삭제</button></td>
+          </tr>
+        )}
+      </Table>
+    </section>
+  );
+}
+
+export function MyPage({ token, role, run, fail, notify, login }) {
   const changePassword = (e) => {
     e.preventDefault();
     const form = e.target;
@@ -66,6 +94,7 @@ export function MyPage({ token, role, run, notify, login }) {
 
   return (
     <>
+      {role === 'BUYER' && <Addresses token={token} run={run} fail={fail} />}
       <section>
         <h2>비밀번호 변경</h2>
         <form className="stack" onSubmit={changePassword}>

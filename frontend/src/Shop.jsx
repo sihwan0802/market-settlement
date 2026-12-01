@@ -64,6 +64,40 @@ function Photo({ product }) {
     : <span className="photo blank" aria-hidden="true">{product.name.slice(0, 1)}</span>;
 }
 
+function ProductGrid({ rows }) {
+  return (
+    <ul className="grid">
+      {rows?.map((p) => (
+        <li key={p.id}>
+          <a className="card" href={`#product/${p.id}`}>
+            <span className="thumb-box">
+              <Photo product={p} />
+              {p.status !== 'ON_SALE' && <span className="soldout">{PRODUCT_STATUS[p.status] ?? p.status}</span>}
+            </span>
+          </a>
+          <a className="store" href={`#store/${p.sellerId}`}>{p.storeName}</a>
+          <a className="card-text" href={`#product/${p.id}`}>
+            <span>{p.name}</span>
+            <strong>{won(p.price)}</strong>
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function Wishes({ token, fail }) {
+  const list = usePage('/api/me/wishes', { token, fail });
+  return (
+    <section>
+      <h2>찜한 상품</h2>
+      {list.rows?.length === 0 && <p className="empty">찜한 상품이 없습니다.</p>}
+      <ProductGrid rows={list.rows} />
+      <Pager {...list} />
+    </section>
+  );
+}
+
 export function Products({ q = '', seller, category, fail }) {
   const [filter, setFilter] = useState({ sort: 'LATEST', minPrice: '', maxPrice: '' });
   const params = new URLSearchParams(Object.entries({ q, seller, category, ...filter }).filter(([, v]) => v));
@@ -107,35 +141,29 @@ export function Products({ q = '', seller, category, fail }) {
         </select>
       </div>
       {list.rows?.length === 0 && <p className="empty">{empty}</p>}
-      <ul className="grid">
-        {list.rows?.map((p) => (
-          <li key={p.id}>
-            <a className="card" href={`#product/${p.id}`}>
-              <span className="thumb-box">
-                <Photo product={p} />
-                {p.status !== 'ON_SALE' && <span className="soldout">{PRODUCT_STATUS[p.status] ?? p.status}</span>}
-              </span>
-            </a>
-            <a className="store" href={`#store/${p.sellerId}`}>{p.storeName}</a>
-            <a className="card-text" href={`#product/${p.id}`}>
-              <span>{p.name}</span>
-              <strong>{won(p.price)}</strong>
-            </a>
-          </li>
-        ))}
-      </ul>
+      <ProductGrid rows={list.rows} />
       <Pager {...list} />
     </section>
   );
 }
 
-export function ProductDetail({ id, role, fail, notify, addToCart }) {
+export function ProductDetail({ id, token, role, run, fail, notify, addToCart }) {
   const [product, setProduct] = useState(null);
   const [quantity, setQuantity] = useState(1);
+  const [wished, setWished] = useState(false);
 
   useEffect(() => {
     api(`/api/products/${id}`).then(setProduct).catch(fail);
   }, [id]);
+
+  useEffect(() => {
+    if (role === 'BUYER') api(`/api/me/wishes/${id}`, { token }).then((r) => setWished(r.wished)).catch(fail);
+  }, [id, role]);
+
+  const toggleWish = () => run(async () => {
+    await api(`/api/me/wishes/${id}`, { method: wished ? 'DELETE' : 'PUT', token });
+    setWished(!wished);
+  });
 
   if (!product) return null;
   const count = Math.max(1, Math.floor(quantity) || 1);
@@ -177,6 +205,7 @@ export function ProductDetail({ id, role, fail, notify, addToCart }) {
               </div>
             </form>
           )}
+          {role === 'BUYER' && <button type="button" className="wish" aria-pressed={wished} onClick={toggleWish}>{wished ? '찜 해제' : '찜하기'}</button>}
           {!role && <p><a href="#login">로그인</a> 후 구매할 수 있습니다.</p>}
         </div>
       </div>
@@ -192,6 +221,15 @@ export function ProductDetail({ id, role, fail, notify, addToCart }) {
 
 export function Cart({ token, run, notify, cart, setCart }) {
   const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState([]);
+  const [picked, setPicked] = useState(null);
+  useEffect(() => {
+    // 가장 최근에 저장한 배송지를 미리 채운다. 못 불러와도 직접 입력하면 된다
+    api('/api/me/addresses', { token }).then((rows) => {
+      setSaved(rows);
+      setPicked(rows[0] ?? null);
+    }).catch(() => {});
+  }, [token]);
   const total = cart.reduce((sum, i) => sum + i.price * i.quantity, 0);
   const stores = Object.entries(Object.groupBy(cart, (i) => i.storeName ?? '가게'));
 
@@ -200,7 +238,7 @@ export function Cart({ token, run, notify, cart, setCart }) {
 
   const order = (e) => {
     e.preventDefault();
-    const shipping = Object.fromEntries(new FormData(e.target));
+    const { save, ...shipping } = Object.fromEntries(new FormData(e.target));
     run(async () => {
     setBusy(true);
     try {
@@ -208,6 +246,8 @@ export function Cart({ token, run, notify, cart, setCart }) {
       const res = await api('/api/orders', {
         method: 'POST', token, body: { items: cart.map((i) => ({ productId: i.id, quantity: i.quantity })), shipping },
       });
+      // 저장에 실패해도(10개 초과) 주문은 계속한다
+      if (save) await api('/api/me/addresses', { method: 'POST', token, body: shipping }).catch(() => {});
       if (!CAN_PAY) {
         setCart([]);
         location.hash = 'orders';
@@ -266,11 +306,24 @@ export function Cart({ token, run, notify, cart, setCart }) {
             </div>
           ))}
           <h2 className="gap">배송지</h2>
-          <div className="stack">
-            <label>받는 사람<input name="recipient" maxLength={50} required /></label>
-            <label>연락처<input name="phone" type="tel" pattern="[0-9\-]{9,20}" placeholder="010-0000-0000" required /></label>
-            <label>주소<input name="address" maxLength={300} required /></label>
+          {saved.length > 0 && (
+            <div className="stack">
+              <label>
+                저장한 배송지
+                <select value={picked?.id ?? ''} onChange={(e) => setPicked(saved.find((a) => a.id === Number(e.target.value)) ?? null)}>
+                  {saved.map((a) => <option key={a.id} value={a.id}>{a.recipient}, {a.address}</option>)}
+                  <option value="">새로 입력</option>
+                </select>
+              </label>
+            </div>
+          )}
+          {/* key가 바뀌면 입력칸이 고른 배송지 값으로 다시 만들어진다 */}
+          <div className="stack" key={picked?.id ?? 'new'}>
+            <label>받는 사람<input name="recipient" maxLength={50} defaultValue={picked?.recipient} required /></label>
+            <label>연락처<input name="phone" type="tel" pattern="[0-9\-]{9,20}" placeholder="010-0000-0000" defaultValue={picked?.phone} required /></label>
+            <label>주소<input name="address" maxLength={300} defaultValue={picked?.address} required /></label>
           </div>
+          <p><label className="check"><input name="save" type="checkbox" /> 이 배송지 저장</label></p>
         </div>
         <aside className="summary">
           <h3>결제 금액</h3>

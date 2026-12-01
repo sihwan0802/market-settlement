@@ -57,6 +57,11 @@ td textarea, td input + input { display: block; width: 100%; margin-top: 4px; bo
 .wish { margin-top: 12px; }
 .stack + .stack { margin-top: 12px; }
 label.check { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; }
+.posts { list-style: none; padding: 0; }
+.posts li { padding: 14px 0; border-bottom: 1px solid #eee; white-space: pre-wrap; }
+.posts li p { margin: 4px 0; }
+.posts .answer { padding-left: 14px; border-left: 2px solid var(--ink); }
+.post-form { margin-top: 12px; white-space: normal; }
 .categories { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-bottom: 16px; }
 .categories a { color: var(--sub); }
 .categories a[aria-current] { color: var(--ink); font-weight: 600; }

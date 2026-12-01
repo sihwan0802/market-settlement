@@ -43,6 +43,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/", "/index.html", "/assets/**").permitAll()
                         .requestMatchers("/api/auth/**", "/actuator/health/**", "/actuator/prometheus", "/api/webhooks/portone").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/products/**", "/api/products").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/products/*/questions").hasRole("BUYER")
                         .requestMatchers("/api/products/**", "/api/products").hasRole("SELLER")
                         .requestMatchers("/api/orders/**", "/api/orders").hasRole("BUYER")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")

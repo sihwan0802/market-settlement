@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ForgotPassword, Login, MyPage, Notifications, ResetPassword, VerifyEmail } from './Account.jsx';
+import { ForgotPassword, Login, MyPage, Notifications, OAuthDone, OAuthFailed, ResetPassword, VerifyEmail } from './Account.jsx';
 import { AdminCoupons, AdminOrders, AdminRefunds, AdminSettlements } from './Admin.jsx';
 import { api } from './common.jsx';
 import { SellerProducts, SellerQuestions, SellerReturns, SellerSales, Settlements } from './Seller.jsx';
@@ -109,7 +109,7 @@ export default function App() {
   const allowed = [
     ...menu.map(([key]) => key), 'product', 'search', 'store', 'category',
     ...(token ? ['mypage', 'notifications'] : ['login']),
-    'forgot', 'reset', 'verify',
+    'forgot', 'reset', 'verify', 'oauth', 'oauth-failed',
     ...(role === 'BUYER' ? ['cart'] : []),
   ];
   const current = allowed.includes(route) ? route : ''; // 권한 없는 화면은 상품 목록으로
@@ -147,6 +147,8 @@ export default function App() {
     forgot: <ForgotPassword {...shared} />,
     reset: <ResetPassword key={param} token={param} {...shared} />,
     verify: <VerifyEmail key={param} token={param} {...shared} />,
+    oauth: <OAuthDone key={param} code={param} {...shared} />,
+    'oauth-failed': <OAuthFailed key={param} message={param} {...shared} />,
   }[current];
 
   return (

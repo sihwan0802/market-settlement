@@ -98,8 +98,40 @@ export function VerifyEmail({ token, run, notify, refreshMe }) {
   );
 }
 
+const SOCIAL = { KAKAO: '카카오로 로그인', GOOGLE: 'Google로 로그인' };
+
+// 소셜 로그인이 끝나 돌아온 화면. 주소의 일회용 코드를 토큰으로 바꾼다
+export function OAuthDone({ code, run, login }) {
+  const started = useRef(false); // 개발 모드는 효과를 두 번 돌려서, 일회용 코드가 두 번째에 실패로 보인다
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    run(async () => {
+      const res = await api('/api/auth/oauth/exchange', { method: 'POST', body: { token: code } });
+      login(res.accessToken);
+      location.hash = '';
+    });
+  }, [code]);
+  return <section><h2>로그인</h2><p>로그인하는 중입니다...</p></section>;
+}
+
+export function OAuthFailed({ message, fail }) {
+  const shown = useRef(false);
+  useEffect(() => {
+    if (shown.current) return;
+    shown.current = true;
+    fail(new Error(message));
+    location.hash = 'login';
+  }, []);
+  return null;
+}
+
 export function Login({ run, login }) {
   const [signup, setSignup] = useState(false);
+  const [providers, setProviders] = useState([]);
+  useEffect(() => {
+    api('/api/auth/oauth/providers').then(setProviders).catch(() => {});
+  }, []);
   const [role, setRole] = useState('BUYER');
 
   const submit = (e) => {
@@ -135,6 +167,13 @@ export function Login({ run, login }) {
         )}
         <button className="primary">{signup ? '가입하기' : '로그인'}</button>
       </form>
+      {!signup && providers.length > 0 && (
+        <div className="stack social">
+          {providers.map((p) => (
+            <a key={p} className={`button social-${p.toLowerCase()}`} href={`/api/auth/oauth/${p.toLowerCase()}/login`}>{SOCIAL[p]}</a>
+          ))}
+        </div>
+      )}
       <p><button className="link" onClick={() => setSignup(!signup)}>{signup ? '로그인' : '회원가입'}</button></p>
     </section>
   );

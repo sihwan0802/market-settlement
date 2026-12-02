@@ -1,6 +1,8 @@
 package com.sihwan.market.member;
 
 import java.util.Optional;
+import org.apache.ibatis.annotations.Delete;
+import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -22,6 +24,18 @@ public interface MemberMapper {
 
     @Select("SELECT id, email, password_hash, name, role FROM member WHERE id = #{id} AND withdrawn_at IS NULL")
     Optional<Member> findActiveById(@Param("id") long id);
+
+    @Select("SELECT m.id, m.email, m.password_hash, m.name, m.role FROM member m "
+            + "JOIN member_oauth o ON o.member_id = m.id WHERE o.provider = #{provider} "
+            + "AND o.provider_user_id = #{providerUserId} AND m.withdrawn_at IS NULL")
+    Optional<Member> findByOauth(@Param("provider") String provider, @Param("providerUserId") String providerUserId);
+
+    @Insert("INSERT INTO member_oauth (member_id, provider, provider_user_id) VALUES (#{memberId}, #{provider}, #{providerUserId})")
+    void insertOauth(@Param("memberId") long memberId, @Param("provider") String provider,
+                     @Param("providerUserId") String providerUserId);
+
+    @Delete("DELETE FROM member_oauth WHERE member_id = #{memberId}")
+    void deleteOauth(@Param("memberId") long memberId);
 
     @Select("SELECT email_verified FROM member WHERE id = #{id}")
     boolean isVerified(@Param("id") long id);

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Login, MyPage } from './Account.jsx';
+import { Login, MyPage, Notifications } from './Account.jsx';
 import { AdminCoupons, AdminOrders, AdminRefunds, AdminSettlements } from './Admin.jsx';
 import { api } from './common.jsx';
 import { SellerProducts, SellerQuestions, SellerReturns, SellerSales, Settlements } from './Seller.jsx';
@@ -26,6 +26,7 @@ export default function App() {
   const [role, setRole] = useState(null);
   const [{ route, param }, setView] = useState(parseHash);
   const [message, setMessage] = useState(null);
+  const [unread, setUnread] = useState(0);
   const [cart, setCart] = useState(() => JSON.parse(sessionStorage.getItem('cart') ?? '[]'));
 
   useEffect(() => sessionStorage.setItem('cart', JSON.stringify(cart)), [cart]);
@@ -66,6 +67,17 @@ export default function App() {
     if (token) api('/api/me', { token }).then((me) => setRole(me.role)).catch(fail);
   }, [token]);
 
+  // 안 읽은 알림 수. 화면을 옮길 때와 1분마다 다시 읽는다 (실시간 푸시는 하지 않는다)
+  const refreshUnread = () => {
+    if (!token) return setUnread(0);
+    api('/api/me/notifications/unread-count', { token }).then((r) => setUnread(r.count)).catch(() => {});
+  };
+  useEffect(() => {
+    refreshUnread();
+    const timer = setInterval(refreshUnread, 60_000);
+    return () => clearInterval(timer);
+  }, [token, route]);
+
   // 모바일 결제는 결제 화면으로 넘어갔다가 쿼리를 달고 돌아온다
   useEffect(() => {
     const { search, pathname } = window.location;
@@ -91,11 +103,11 @@ export default function App() {
   const menu = token ? MENU[role] ?? [] : [['', '전체 상품']];
   const allowed = [
     ...menu.map(([key]) => key), 'product', 'search', 'store', 'category',
-    ...(token ? ['mypage'] : ['login']),
+    ...(token ? ['mypage', 'notifications'] : ['login']),
     ...(role === 'BUYER' ? ['cart'] : []),
   ];
   const current = allowed.includes(route) ? route : ''; // 권한 없는 화면은 상품 목록으로
-  const shared = { token, role, run, fail, notify, login };
+  const shared = { token, role, run, fail, notify, login, refreshUnread };
   const clear = () => setMessage(null);
 
   const search = (e) => {
@@ -125,6 +137,7 @@ export default function App() {
     'admin-refunds': <AdminRefunds {...shared} />,
     'admin-coupons': <AdminCoupons {...shared} />,
     mypage: <MyPage {...shared} />,
+    notifications: <Notifications {...shared} />,
   }[current];
 
   return (
@@ -143,6 +156,7 @@ export default function App() {
           <div className="account">
             {token ? (
               <>
+                <a href="#notifications" onClick={clear}>알림{unread > 0 && <b className="badge">{unread}</b>}</a>
                 <a href="#mypage" onClick={clear}>내 정보</a>
                 <button className="link" onClick={() => { login(null); clear(); location.hash = ''; }}>로그아웃</button>
               </>

@@ -1,5 +1,39 @@
 import { useEffect, useState } from 'react';
-import { api, couponText, dateTime, POINT_TYPE, Table, won } from './common.jsx';
+import { api, couponText, dateTime, Pager, POINT_TYPE, Table, usePage, won } from './common.jsx';
+
+export function Notifications({ token, run, fail, refreshUnread }) {
+  const list = usePage('/api/me/notifications', { token, fail });
+
+  const done = () => { list.reload(); refreshUnread(); };
+  const open = (n) => run(async () => {
+    if (!n.read) await api(`/api/me/notifications/${n.id}/read`, { method: 'POST', token });
+    refreshUnread();
+    if (n.link) location.hash = n.link;
+    else list.reload();
+  });
+  const readAll = () => run(async () => {
+    await api('/api/me/notifications/read-all', { method: 'POST', token });
+    done();
+  });
+
+  return (
+    <section>
+      <h2>알림</h2>
+      <p className="note">읽은 알림은 30일 뒤에 지워집니다.</p>
+      {list.rows?.length === 0 && <p className="empty">알림이 없습니다.</p>}
+      {list.rows?.length > 0 && <button onClick={readAll}>모두 읽음</button>}
+      <ul className="posts">
+        {list.rows?.map((n) => (
+          <li key={n.id} className={n.read ? 'read' : 'unread'}>
+            <button className="link" onClick={() => open(n)}>{n.message}</button>
+            <p className="note">{dateTime(n.createdAt)}</p>
+          </li>
+        ))}
+      </ul>
+      <Pager {...list} />
+    </section>
+  );
+}
 
 export function Login({ run, login }) {
   const [signup, setSignup] = useState(false);

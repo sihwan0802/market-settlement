@@ -1,5 +1,6 @@
 package com.sihwan.market.refund;
 
+import com.sihwan.market.notification.NotificationMapper;
 import com.sihwan.market.order.OrderItem;
 import com.sihwan.market.order.OrderMapper;
 import com.sihwan.market.product.ProductOptionMapper;
@@ -20,10 +21,12 @@ public class ReturnService {
     private final StockReservation reservation;
     private final RefundService refunds;
     private final TransactionTemplate tx;
+    private final NotificationMapper notifications;
 
-    public ReturnService(ReturnMapper returns, OrderMapper orders, ProductOptionMapper options,
+    public ReturnService(NotificationMapper notifications, ReturnMapper returns, OrderMapper orders, ProductOptionMapper options,
                          StockReservation reservation, RefundService refunds, TransactionTemplate tx) {
         this.returns = returns;
+        this.notifications = notifications;
         this.orders = orders;
         this.options = options;
         this.reservation = reservation;
@@ -37,8 +40,11 @@ public class ReturnService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "단순변심은 교환할 수 없습니다. 반품 후 다시 주문해 주세요");
         }
         try {
-            locked(orderId, () -> returns.insert(orderId, itemId, req.type(), req.reason(), req.detail().strip()),
-                    "반품·교환을 신청할 수 없는 상품입니다 (수령확인 후 7일까지)");
+            tx.executeWithoutResult(t -> {
+                locked(orderId, () -> returns.insert(orderId, itemId, req.type(), req.reason(), req.detail().strip()),
+                        "반품·교환을 신청할 수 없는 상품입니다 (수령확인 후 7일까지)");
+                notifications.toSellerOfItem(itemId, "반품·교환 신청이 들어왔습니다 (주문 " + orderId + "번)", "returns");
+            });
         } catch (DuplicateKeyException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 신청한 상품입니다");
         }
@@ -52,7 +58,10 @@ public class ReturnService {
 
     public void reject(long memberId, long id, String reply) {
         var open = find(memberId, id);
-        locked(open.orderId(), () -> returns.reject(id, reply.strip()), "거절할 수 없는 신청입니다");
+        tx.executeWithoutResult(t -> {
+            locked(open.orderId(), () -> returns.reject(id, reply.strip()), "거절할 수 없는 신청입니다");
+            notifications.toBuyerOfOrder(open.orderId(), "반품·교환 신청이 거절되었습니다 (주문 " + open.orderId() + "번)", "orders");
+        });
     }
 
     /** 판매자가 물건을 받았다. 반품이면 환불하고, 교환이면 다시 보낸다. */
@@ -80,6 +89,7 @@ public class ReturnService {
             }
             returns.reship(item.id(), trackingNo);
             returns.completeByItem(item.id());
+            notifications.toBuyerOfOrder(open.orderId(), "교환 상품이 재발송되었습니다 (주문 " + open.orderId() + "번)", "orders");
         });
     }
 

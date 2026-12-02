@@ -20,6 +20,7 @@
 ## ER 다이어그램
 ```mermaid
 erDiagram
+    MEMBER ||--o{ NOTIFICATION : receives
     COUPON ||--o{ MEMBER_COUPON : issued
     MEMBER ||--o{ MEMBER_COUPON : owns
     MEMBER ||--o{ POINT_HISTORY : has
@@ -156,6 +157,10 @@ erDiagram
 - 발송됐거나 수령확인 후 7일 안인 상품만 신청. 판매자가 회수 확인하면 반품은 환불, 교환은 같은 상품 재발송.
 - 단순변심은 반품만 가능하고 가게 배송비를 환불액에서 뺀다 (`refund.shipping_fee`가 음수일 수 있다).
 - 불량품은 돌려받아도 재고에 넣지 않는다.
+
+## 알림
+- 이벤트를 처리하는 트랜잭션 안에서 notification 행을 같이 넣는다 (받는 사람은 SQL이 주문·상품·정산에서 찾는다).
+- 주문 상태(결제·발송·환불·반품·교환), 문의·답변, 정산 확정, 적립금, 쿠폰 만료 임박(매일 03:30). 읽은 지 30일 지난 알림은 같은 배치가 지운다.
 
 ## 쿠폰·적립금
 - 쿠폰은 관리자가 만들고 구매자가 코드를 입력해 받는다. 주문당 1장, 적립금과 함께 쓸 수 있다.

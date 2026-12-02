@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Login, MyPage, Notifications } from './Account.jsx';
+import { ForgotPassword, Login, MyPage, Notifications, ResetPassword, VerifyEmail } from './Account.jsx';
 import { AdminCoupons, AdminOrders, AdminRefunds, AdminSettlements } from './Admin.jsx';
 import { api } from './common.jsx';
 import { SellerProducts, SellerQuestions, SellerReturns, SellerSales, Settlements } from './Seller.jsx';
@@ -27,6 +27,7 @@ export default function App() {
   const [{ route, param }, setView] = useState(parseHash);
   const [message, setMessage] = useState(null);
   const [unread, setUnread] = useState(0);
+  const [verified, setVerified] = useState(true); // 모르는 동안에는 안내를 띄우지 않는다
   const [cart, setCart] = useState(() => JSON.parse(sessionStorage.getItem('cart') ?? '[]'));
 
   useEffect(() => sessionStorage.setItem('cart', JSON.stringify(cart)), [cart]);
@@ -63,8 +64,12 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
+  const refreshMe = () => api('/api/me', { token }).then((me) => {
+    setRole(me.role);
+    setVerified(me.emailVerified);
+  }).catch(fail);
   useEffect(() => {
-    if (token) api('/api/me', { token }).then((me) => setRole(me.role)).catch(fail);
+    if (token) refreshMe();
   }, [token]);
 
   // 안 읽은 알림 수. 화면을 옮길 때와 1분마다 다시 읽는다 (실시간 푸시는 하지 않는다)
@@ -104,10 +109,11 @@ export default function App() {
   const allowed = [
     ...menu.map(([key]) => key), 'product', 'search', 'store', 'category',
     ...(token ? ['mypage', 'notifications'] : ['login']),
+    'forgot', 'reset', 'verify',
     ...(role === 'BUYER' ? ['cart'] : []),
   ];
   const current = allowed.includes(route) ? route : ''; // 권한 없는 화면은 상품 목록으로
-  const shared = { token, role, run, fail, notify, login, refreshUnread };
+  const shared = { token, role, run, fail, notify, login, refreshUnread, refreshMe };
   const clear = () => setMessage(null);
 
   const search = (e) => {
@@ -138,6 +144,9 @@ export default function App() {
     'admin-coupons': <AdminCoupons {...shared} />,
     mypage: <MyPage {...shared} />,
     notifications: <Notifications {...shared} />,
+    forgot: <ForgotPassword {...shared} />,
+    reset: <ResetPassword key={param} token={param} {...shared} />,
+    verify: <VerifyEmail key={param} token={param} {...shared} />,
   }[current];
 
   return (
@@ -169,6 +178,15 @@ export default function App() {
           </div>
         </div>
       </header>
+      {token && !verified && (
+        <p className="message" role="status">
+          이메일 인증을 해야 주문할 수 있습니다. 가입한 메일의 링크를 눌러 주세요.{' '}
+          <button className="link" onClick={() => run(async () => {
+            await api('/api/me/email/resend', { method: 'POST', token });
+            notify('인증 메일을 다시 보냈습니다. (1분에 한 번만 보낼 수 있습니다)');
+          })}>메일 다시 보내기</button>
+        </p>
+      )}
       <main className="wrap">
         {message && <p className={message.error ? 'message error' : 'message'} role="status">{message.text}</p>}
         {screen}

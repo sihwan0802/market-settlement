@@ -20,6 +20,7 @@
 ## ER 다이어그램
 ```mermaid
 erDiagram
+    MEMBER ||--o{ EMAIL_TOKEN : owns
     MEMBER ||--o{ NOTIFICATION : receives
     COUPON ||--o{ MEMBER_COUPON : issued
     MEMBER ||--o{ MEMBER_COUPON : owns
@@ -157,6 +158,11 @@ erDiagram
 - 발송됐거나 수령확인 후 7일 안인 상품만 신청. 판매자가 회수 확인하면 반품은 환불, 교환은 같은 상품 재발송.
 - 단순변심은 반품만 가능하고 가게 배송비를 환불액에서 뺀다 (`refund.shipping_fee`가 음수일 수 있다).
 - 불량품은 돌려받아도 재고에 넣지 않는다.
+
+## 이메일 인증·비밀번호 재설정
+- 메일 링크의 토큰은 원문을 저장하지 않고 SHA-256 해시만 `email_token`에 둔다. 사용·만료·새 발급 시 이전 링크는 못 쓴다.
+- 인증 전에도 로그인은 되고 주문만 막는다 (`member.email_verified`, 기존 회원은 인증 완료로 이전).
+- 메일 설정(`MAIL_HOST`)이 없으면 발송 대신 로그만 남긴다.
 
 ## 알림
 - 이벤트를 처리하는 트랜잭션 안에서 notification 행을 같이 넣는다 (받는 사람은 SQL이 주문·상품·정산에서 찾는다).

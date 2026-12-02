@@ -58,6 +58,9 @@ public class RateLimitInterceptor implements HandlerInterceptor {
                 allowed = within("order:" + auth.getName(), orderLimit, orderWindow);
                 retryAfter = orderWindow;
             }
+        } else if (path.equals("/api/auth/password/forgot")) {
+            allowed = within("forgot:" + req.getRemoteAddr(), loginLimit, loginWindow);
+            retryAfter = loginWindow;
         } else if (path.equals("/api/auth/login")) {
             // ponytail: 프록시 뒤에서는 X-Forwarded-For를 써야 한다 (배포 때)
             allowed = within("login:" + req.getRemoteAddr(), loginLimit, loginWindow);

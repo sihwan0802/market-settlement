@@ -23,6 +23,12 @@ public interface MemberMapper {
     @Select("SELECT id, email, password_hash, name, role FROM member WHERE id = #{id} AND withdrawn_at IS NULL")
     Optional<Member> findActiveById(@Param("id") long id);
 
+    @Select("SELECT email_verified FROM member WHERE id = #{id}")
+    boolean isVerified(@Param("id") long id);
+
+    @Update("UPDATE member SET email_verified = TRUE WHERE id = #{id}")
+    void markVerified(@Param("id") long id);
+
     @Update("UPDATE member SET password_hash = #{hash} WHERE id = #{id} AND withdrawn_at IS NULL")
     int updatePassword(@Param("id") long id, @Param("hash") String hash);
 

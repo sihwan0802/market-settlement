@@ -8,6 +8,7 @@ import com.sihwan.market.order.OrderDtos.Quote;
 import com.sihwan.market.order.OrderDtos.QuoteRequest;
 import com.sihwan.market.order.OrderDtos.StoreQuote;
 import com.sihwan.market.order.OrderDtos.Shipping;
+import com.sihwan.market.member.MemberMapper;
 import com.sihwan.market.product.Product;
 import com.sihwan.market.benefit.CouponMapper;
 import com.sihwan.market.benefit.DiscountCalculator;
@@ -22,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -41,6 +43,8 @@ public class OrderService {
     private final CouponMapper coupons;
     private final PointMapper points;
     private final NotificationMapper notifications;
+    private final MemberMapper members;
+    private final boolean verifyRequired;
 
     private record Line(Product product, ProductOption option, int quantity) {
         long unitPrice() {
@@ -48,7 +52,8 @@ public class OrderService {
         }
     }
 
-    public OrderService(NotificationMapper notifications, OrderMapper orders, ProductMapper products, StockReservation reservation,
+    public OrderService(MemberMapper members, @Value("${app.auth.verify-required:true}") boolean verifyRequired,
+                        NotificationMapper notifications, OrderMapper orders, ProductMapper products, StockReservation reservation,
                         TransactionTemplate tx, ShippingMapper shipping, ProductOptionMapper options,
                         DiscountCalculator discounts, CouponMapper coupons, PointMapper points) {
         this.discounts = discounts;
@@ -56,6 +61,8 @@ public class OrderService {
         this.points = points;
         this.options = options;
         this.notifications = notifications;
+        this.members = members;
+        this.verifyRequired = verifyRequired;
         this.shipping = shipping;
         this.orders = orders;
         this.products = products;
@@ -129,6 +136,9 @@ public class OrderService {
     }
 
     public CreatedResponse create(long buyerId, CreateRequest req) {
+        if (verifyRequired && !members.isVerified(buyerId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "이메일 인증 후 주문할 수 있습니다");
+        }
         // 선착순이 끝난 상품은 DB 연결을 잡기 전에 거절한다
         for (Item item : req.items()) {
             if (reservation.isSoldOut(item.productId(), item.quantity())) {

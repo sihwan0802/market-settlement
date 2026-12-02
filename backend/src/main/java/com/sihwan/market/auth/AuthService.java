@@ -39,7 +39,7 @@ public class AuthService {
     }
 
     @Transactional
-    public void signup(SignupRequest req) {
+    public long signup(SignupRequest req) {
         boolean seller = "SELLER".equals(req.role());
         if (seller && (req.storeName() == null || req.storeName().isBlank())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "판매자는 storeName이 필요합니다");
@@ -49,6 +49,7 @@ public class AuthService {
             if (seller) {
                 members.insertSeller(memberId, req.storeName());
             }
+            return memberId;
         } catch (DuplicateKeyException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 가입된 이메일입니다");
         }

@@ -22,5 +22,11 @@ public final class AuthDtos {
 
     public record WithdrawRequest(@NotBlank String password) {}
 
+    public record TokenRequest(@NotBlank String token) {}
+
+    public record ForgotRequest(@NotBlank String email) {}
+
+    public record ResetRequest(@NotBlank String token, @NotBlank @Size(min = 8, max = 72) String newPassword) {}
+
     public record TokenResponse(String accessToken) {}
 }

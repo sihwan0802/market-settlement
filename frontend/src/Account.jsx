@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, couponText, dateTime, Pager, POINT_TYPE, Table, usePage, won } from './common.jsx';
 
 export function Notifications({ token, run, fail, refreshUnread }) {
@@ -35,6 +35,69 @@ export function Notifications({ token, run, fail, refreshUnread }) {
   );
 }
 
+export function ForgotPassword({ run, notify }) {
+  const submit = (e) => {
+    e.preventDefault();
+    const email = new FormData(e.target).get('email');
+    run(async () => {
+      await api('/api/auth/password/forgot', { method: 'POST', body: { email } });
+      notify('가입된 이메일이면 재설정 링크를 보냈습니다. 30분 안에 사용해 주세요.');
+    });
+  };
+  return (
+    <section>
+      <h2>비밀번호 찾기</h2>
+      <form className="stack" onSubmit={submit}>
+        <label>가입한 이메일<input name="email" type="email" autoComplete="email" required /></label>
+        <button className="primary">재설정 링크 받기</button>
+      </form>
+    </section>
+  );
+}
+
+export function ResetPassword({ token, run, notify }) {
+  const submit = (e) => {
+    e.preventDefault();
+    const newPassword = new FormData(e.target).get('newPassword');
+    run(async () => {
+      await api('/api/auth/password/reset', { method: 'POST', body: { token, newPassword } });
+      notify('비밀번호를 바꿨습니다. 새 비밀번호로 로그인해 주세요.');
+      location.hash = 'login';
+    });
+  };
+  return (
+    <section>
+      <h2>새 비밀번호</h2>
+      <form className="stack" onSubmit={submit}>
+        <label>새 비밀번호 (8자 이상)<input name="newPassword" type="password" minLength={8} maxLength={72} autoComplete="new-password" required /></label>
+        <button className="primary">변경</button>
+      </form>
+    </section>
+  );
+}
+
+export function VerifyEmail({ token, run, notify, refreshMe }) {
+  const [done, setDone] = useState(false);
+  const started = useRef(false); // 개발 모드는 효과를 두 번 돌려서, 일회용 링크가 두 번째에 실패로 보인다
+  // 메일의 링크를 열면 바로 인증한다
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    run(async () => {
+      await api('/api/auth/email/verify', { method: 'POST', body: { token } });
+      setDone(true);
+      notify('이메일 인증이 끝났습니다.');
+      refreshMe();
+    });
+  }, [token]);
+  return (
+    <section>
+      <h2>이메일 인증</h2>
+      <p>{done ? '인증이 끝났습니다. 이제 주문할 수 있습니다.' : '인증하는 중입니다...'}</p>
+    </section>
+  );
+}
+
 export function Login({ run, login }) {
   const [signup, setSignup] = useState(false);
   const [role, setRole] = useState('BUYER');
@@ -53,6 +116,7 @@ export function Login({ run, login }) {
   return (
     <section>
       <h2>{signup ? '회원가입' : '로그인'}</h2>
+      {!signup && <p className="note"><a href="#forgot">비밀번호를 잊으셨나요?</a></p>}
       <form className="stack" onSubmit={submit}>
         <label>이메일<input name="email" type="email" autoComplete="email" required /></label>
         <label>비밀번호<input name="password" type="password" minLength={8} autoComplete={signup ? 'new-password' : 'current-password'} required /></label>

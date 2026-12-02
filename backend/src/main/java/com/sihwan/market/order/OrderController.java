@@ -34,8 +34,8 @@ public class OrderController {
     }
 
     @PostMapping("/quote")
-    public OrderDtos.Quote quote(@Valid @RequestBody OrderDtos.QuoteRequest req) {
-        return service.quote(req.items());
+    public OrderDtos.Quote quote(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody OrderDtos.QuoteRequest req) {
+        return service.quote(Long.parseLong(jwt.getSubject()), req);
     }
 
     @PostMapping
@@ -63,8 +63,9 @@ public class OrderController {
     @PostMapping("/{id}/items/{itemId}/receive")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void receive(@AuthenticationPrincipal Jwt jwt, @PathVariable long id, @PathVariable long itemId) {
-        query.myOrder(Long.parseLong(jwt.getSubject()), id); // 내 주문이 아니면 404
-        service.receive(id, itemId);
+        long buyerId = Long.parseLong(jwt.getSubject());
+        query.myOrder(buyerId, id); // 내 주문이 아니면 404
+        service.receive(buyerId, id, itemId);
     }
 
     @GetMapping("/{id}")

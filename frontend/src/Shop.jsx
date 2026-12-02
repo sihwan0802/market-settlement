@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
 import * as PortOne from '@portone/browser-sdk/v2';
 import { Feedback } from './Feedback.jsx';
-import { api, CATEGORY, dateTime, DELIVERY_STATUS, ORDER_STATUS, Pager, PRODUCT_STATUS, RETURN_REASON, RETURN_STATUS, RETURN_TYPE, shippingText, Table, usePage, won } from './common.jsx';
+import { api, CATEGORY, couponText, dateTime, DELIVERY_STATUS, ORDER_STATUS, Pager, PRODUCT_STATUS, RETURN_REASON, RETURN_STATUS, RETURN_TYPE, shippingText, Table, usePage, won } from './common.jsx';
 
 // 상점 아이디와 채널 키는 브라우저에 노출되는 공개 값이다 (API 시크릿은 서버에만 있다)
 const STORE_ID = import.meta.env.VITE_PORTONE_STORE_ID;
@@ -256,18 +256,30 @@ export function Cart({ token, run, notify, cart, setCart }) {
       setPicked(rows[0] ?? null);
     }).catch(() => {});
   }, [token]);
+  const [coupons, setCoupons] = useState([]);
+  const [balance, setBalance] = useState(0);
+  const [couponId, setCouponId] = useState('');
+  const [points, setPoints] = useState('');
+  useEffect(() => {
+    api('/api/me/coupons', { token }).then(setCoupons).catch(() => {});
+    api('/api/me/points', { token }).then((p) => setBalance(p.balance)).catch(() => {});
+  }, [token]);
+
   const [quote, setQuote] = useState(null);
+  const [quoteError, setQuoteError] = useState(null);
   const items = cart.map((i) => ({ productId: i.id, optionId: i.optionId, quantity: i.quantity }));
-  const itemsKey = JSON.stringify(items);
+  const benefits = { memberCouponId: couponId ? Number(couponId) : null, usePoints: Number(points) || 0 };
+  const quoteKey = JSON.stringify([items, benefits]);
   useEffect(() => {
     setQuote(null);
+    setQuoteError(null);
     if (items.length === 0) return;
     let stale = false;
-    // 팔지 않는 상품이 있으면 계산에 실패한다. 그때는 주문할 때 오류를 보여 준다
-    api('/api/orders/quote', { method: 'POST', token, body: { items } })
-      .then((q) => !stale && setQuote(q)).catch(() => {});
+    // 팔지 않는 상품이 있거나 쿠폰 조건에 안 맞으면 계산에 실패한다
+    api('/api/orders/quote', { method: 'POST', token, body: { items, ...benefits } })
+      .then((q) => !stale && setQuote(q)).catch((e) => !stale && setQuoteError(e.message));
     return () => { stale = true; };
-  }, [itemsKey, token]);
+  }, [quoteKey, token]);
   const total = quote?.total ?? cart.reduce((sum, i) => sum + i.price * i.quantity, 0);
   const stores = Object.entries(Object.groupBy(cart, (i) => i.storeName ?? '가게'));
 
@@ -282,7 +294,7 @@ export function Cart({ token, run, notify, cart, setCart }) {
     try {
       // 재고를 잡고 금액을 대조해야 해서 주문을 먼저 만들고 바로 결제창을 연다
       const res = await api('/api/orders', {
-        method: 'POST', token, body: { items, shipping },
+        method: 'POST', token, body: { items, shipping, ...benefits },
       });
       // 저장에 실패해도(10개 초과) 주문은 계속한다
       if (save) await api('/api/me/addresses', { method: 'POST', token, body: shipping }).catch(() => {});
@@ -362,6 +374,22 @@ export function Cart({ token, run, notify, cart, setCart }) {
             <label>주소<input name="address" maxLength={300} defaultValue={picked?.address} required /></label>
           </div>
           <p><label className="check"><input name="save" type="checkbox" /> 이 배송지 저장</label></p>
+          <h2 className="gap">할인</h2>
+          <div className="stack">
+            <label>
+              쿠폰
+              <select value={couponId} onChange={(e) => setCouponId(e.target.value)}>
+                <option value="">사용 안 함</option>
+                {coupons.map((c) => <option key={c.id} value={c.id}>{c.name} - {couponText(c)}</option>)}
+              </select>
+            </label>
+            <label>
+              적립금 (보유 {won(balance)})
+              <input type="number" min={0} max={balance} value={points} onChange={(e) => setPoints(e.target.value)} placeholder="0" />
+            </label>
+            <p><button type="button" onClick={() => setPoints(String(balance))}>전액 사용</button></p>
+            {quoteError && <p className="note">{quoteError}</p>}
+          </div>
         </div>
         <aside className="summary">
           <h3>결제 금액</h3>
@@ -369,6 +397,8 @@ export function Cart({ token, run, notify, cart, setCart }) {
           {quote?.stores.map((q, n) => (
             <p key={n}><span>{q.storeName} 배송비</span><span>{q.shippingFee ? won(q.shippingFee) : '무료'}</span></p>
           ))}
+          {quote?.couponDiscount > 0 && <p><span>쿠폰 할인</span><span>-{won(quote.couponDiscount)}</span></p>}
+          {quote?.pointsUsed > 0 && <p><span>적립금 사용</span><span>-{won(quote.pointsUsed)}</span></p>}
           <p className="grand"><span>합계</span><strong>{won(total)}</strong></p>
           <button className="primary big" disabled={busy}>{CAN_PAY ? '결제하기' : '주문하기'}</button>
         </aside>
@@ -557,7 +587,9 @@ export function Orders({ token, run, fail, notify }) {
               </span>
             )}
             <span>
-              {o.totalAmount > o.items.reduce((n, i) => n + i.amount, 0) && `배송비 ${won(o.totalAmount - o.items.reduce((n, i) => n + i.amount, 0))} 포함 · `}
+              {o.totalAmount + o.couponDiscount + o.pointsUsed > o.items.reduce((n, i) => n + i.amount, 0)
+                && `배송비 ${won(o.totalAmount + o.couponDiscount + o.pointsUsed - o.items.reduce((n, i) => n + i.amount, 0))} 포함 · `}
+              {o.couponDiscount + o.pointsUsed > 0 && `할인 ${won(o.couponDiscount + o.pointsUsed)} · `}
               결제금액 <strong>{won(o.totalAmount)}</strong>
             </span>
             {o.status === 'CREATED' && CAN_PAY && (

@@ -47,7 +47,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/products/**", "/api/products").hasRole("SELLER")
                         .requestMatchers("/api/orders/**", "/api/orders").hasRole("BUYER")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                        .requestMatchers("/api/me/addresses/**", "/api/me/wishes/**").hasRole("BUYER")
+                        .requestMatchers("/api/me/addresses/**", "/api/me/wishes/**", "/api/me/coupons/**", "/api/me/coupons", "/api/me/points").hasRole("BUYER")
                         .requestMatchers("/api/seller/**").hasRole("SELLER")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(o -> o

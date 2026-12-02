@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, Table } from './common.jsx';
+import { api, couponText, dateTime, POINT_TYPE, Table, won } from './common.jsx';
 
 export function Login({ run, login }) {
   const [signup, setSignup] = useState(false);
@@ -70,6 +70,63 @@ function Addresses({ token, run, fail }) {
   );
 }
 
+function Benefits({ token, run, fail, notify }) {
+  const [coupons, setCoupons] = useState(null);
+  const [points, setPoints] = useState(null);
+  const load = () => {
+    api('/api/me/coupons', { token }).then(setCoupons).catch(fail);
+    api('/api/me/points', { token }).then(setPoints).catch(fail);
+  };
+  useEffect(() => { load(); }, [token]);
+
+  const register = (e) => {
+    e.preventDefault();
+    const form = e.target;
+    run(async () => {
+      await api('/api/me/coupons', { method: 'POST', token, body: Object.fromEntries(new FormData(form)) });
+      form.reset();
+      load();
+      notify('쿠폰을 등록했습니다.');
+    });
+  };
+
+  return (
+    <>
+      <section>
+        <h2>쿠폰</h2>
+        <form className="inline" onSubmit={register}>
+          <label>쿠폰 코드<input name="code" maxLength={30} pattern="[A-Za-z0-9]{4,30}" required /></label>
+          <button>등록</button>
+        </form>
+        {coupons?.length === 0 && <p className="empty">사용할 수 있는 쿠폰이 없습니다.</p>}
+        <Table head={['쿠폰', '혜택', '만료']} rows={coupons?.length ? coupons : null}>
+          {(c) => (
+            <tr key={c.id}>
+              <td>{c.name}</td>
+              <td>{couponText(c)}</td>
+              <td>{dateTime(c.expiresAt)}</td>
+            </tr>
+          )}
+        </Table>
+      </section>
+      <section>
+        <h2>적립금 {points && won(points.balance)}</h2>
+        <p className="note">수령확인하면 낸 금액의 1%가 적립됩니다. 주문할 때 사용할 수 있습니다.</p>
+        {points?.history.length === 0 && <p className="empty">적립 내역이 없습니다.</p>}
+        <Table head={['일시', '구분', '금액']} rows={points?.history.length ? points.history : null}>
+          {(h, n) => (
+            <tr key={n}>
+              <td>{dateTime(h.createdAt)}</td>
+              <td>{POINT_TYPE[h.type]}</td>
+              <td className="num">{h.amount > 0 && '+'}{won(h.amount)}</td>
+            </tr>
+          )}
+        </Table>
+      </section>
+    </>
+  );
+}
+
 export function MyPage({ token, role, run, fail, notify, login }) {
   const changePassword = (e) => {
     e.preventDefault();
@@ -94,6 +151,7 @@ export function MyPage({ token, role, run, fail, notify, login }) {
 
   return (
     <>
+      {role === 'BUYER' && <Benefits token={token} run={run} fail={fail} notify={notify} />}
       {role === 'BUYER' && <Addresses token={token} run={run} fail={fail} />}
       <section>
         <h2>비밀번호 변경</h2>

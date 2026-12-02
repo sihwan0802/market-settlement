@@ -15,19 +15,22 @@ public interface OrderMapper {
             + "WHERE product_id = #{productId} AND stock >= #{qty}")
     int decreaseStock(@Param("productId") long productId, @Param("qty") int qty);
 
-    @Select("INSERT INTO orders (buyer_id, status, total_amount, recipient, phone, address) "
+    @Select("INSERT INTO orders (buyer_id, status, total_amount, recipient, phone, address, coupon_discount, points_used) "
             + "VALUES (#{buyerId}, 'CREATED', #{total}, #{recipient,jdbcType=VARCHAR}, #{phone,jdbcType=VARCHAR}, "
-            + "#{address,jdbcType=VARCHAR}) RETURNING id")
+            + "#{address,jdbcType=VARCHAR}, #{couponDiscount}, #{pointsUsed}) RETURNING id")
     long insertOrder(@Param("buyerId") long buyerId, @Param("total") long total, @Param("recipient") String recipient,
-                     @Param("phone") String phone, @Param("address") String address);
+                     @Param("phone") String phone, @Param("address") String address,
+                     @Param("couponDiscount") long couponDiscount, @Param("pointsUsed") long pointsUsed);
 
-    @Update("INSERT INTO order_item (order_id, product_id, seller_id, unit_price, quantity, amount, option_id, option_name) "
+    @Update("INSERT INTO order_item (order_id, product_id, seller_id, unit_price, quantity, amount, option_id, option_name, "
+            + "coupon_share, point_share) "
             + "VALUES (#{orderId}, #{productId}, #{sellerId}, #{unitPrice}, #{qty}, #{amount}, "
-            + "#{optionId,jdbcType=BIGINT}, #{optionName,jdbcType=VARCHAR})")
+            + "#{optionId,jdbcType=BIGINT}, #{optionName,jdbcType=VARCHAR}, #{couponShare}, #{pointShare})")
     void insertItem(@Param("orderId") long orderId, @Param("productId") long productId,
                     @Param("sellerId") long sellerId, @Param("unitPrice") long unitPrice,
                     @Param("qty") int qty, @Param("amount") long amount, @Param("optionId") Long optionId,
-                    @Param("optionName") String optionName);
+                    @Param("optionName") String optionName, @Param("couponShare") long couponShare,
+                    @Param("pointShare") long pointShare);
 
     @Select("SELECT id, buyer_id, status, total_amount FROM orders WHERE id = #{id}")
     Optional<Order> findById(@Param("id") long id);
@@ -53,7 +56,7 @@ public interface OrderMapper {
     @Update("UPDATE product_option SET stock = stock + #{qty} WHERE id = #{optionId}")
     void increaseOptionStock(@Param("optionId") long optionId, @Param("qty") int qty);
 
-    @Select("SELECT id, order_id, product_id, quantity, amount, delivery_status, option_id FROM order_item WHERE id = #{itemId} AND order_id = #{orderId}")
+    @Select("SELECT id, order_id, product_id, quantity, amount, delivery_status, option_id, coupon_share, point_share FROM order_item WHERE id = #{itemId} AND order_id = #{orderId}")
     Optional<OrderItem> findItem(@Param("orderId") long orderId, @Param("itemId") long itemId);
 
     @Select("SELECT product_id FROM order_item WHERE order_id = #{orderId}")
@@ -71,12 +74,12 @@ public interface OrderMapper {
     @Update("UPDATE inventory SET stock = stock + #{qty}, updated_at = now() WHERE product_id = #{productId}")
     void increaseStock(@Param("productId") long productId, @Param("qty") int qty);
 
-    @Select("SELECT id, status, total_amount, ordered_at, recipient, phone, address FROM orders WHERE buyer_id = #{buyerId} "
+    @Select("SELECT id, status, total_amount, ordered_at, recipient, phone, address, coupon_discount, points_used FROM orders WHERE buyer_id = #{buyerId} "
             + "AND status != 'CANCELED' ORDER BY ordered_at DESC, id DESC LIMIT #{limit} OFFSET #{offset}")
     List<OrderDtos.OrderRow> findByBuyer(@Param("buyerId") long buyerId, @Param("limit") int limit,
                                          @Param("offset") int offset);
 
-    @Select("SELECT id, status, total_amount, ordered_at, recipient, phone, address FROM orders WHERE id = #{id} AND buyer_id = #{buyerId}")
+    @Select("SELECT id, status, total_amount, ordered_at, recipient, phone, address, coupon_discount, points_used FROM orders WHERE id = #{id} AND buyer_id = #{buyerId}")
     Optional<OrderDtos.OrderRow> findOneByBuyer(@Param("id") long id, @Param("buyerId") long buyerId);
 
     @Select("<script>SELECT oi.id, oi.order_id, oi.product_id, p.name || COALESCE(' (' || oi.option_name || ')', '') AS product_name, oi.unit_price, oi.quantity, oi.amount, "

@@ -4,9 +4,13 @@ import com.sihwan.market.order.OrderDtos.CreateRequest;
 import com.sihwan.market.order.OrderDtos.CreatedResponse;
 import com.sihwan.market.order.OrderDtos.Item;
 import com.sihwan.market.order.OrderDtos.Quote;
+import com.sihwan.market.order.OrderDtos.QuoteRequest;
 import com.sihwan.market.order.OrderDtos.StoreQuote;
 import com.sihwan.market.order.OrderDtos.Shipping;
 import com.sihwan.market.product.Product;
+import com.sihwan.market.benefit.CouponMapper;
+import com.sihwan.market.benefit.DiscountCalculator;
+import com.sihwan.market.benefit.PointMapper;
 import com.sihwan.market.product.ProductMapper;
 import com.sihwan.market.product.ProductOption;
 import com.sihwan.market.product.ProductOptionMapper;
@@ -32,6 +36,9 @@ public class OrderService {
     private final TransactionTemplate tx;
     private final ShippingMapper shipping;
     private final ProductOptionMapper options;
+    private final DiscountCalculator discounts;
+    private final CouponMapper coupons;
+    private final PointMapper points;
 
     private record Line(Product product, ProductOption option, int quantity) {
         long unitPrice() {
@@ -40,7 +47,11 @@ public class OrderService {
     }
 
     public OrderService(OrderMapper orders, ProductMapper products, StockReservation reservation,
-                        TransactionTemplate tx, ShippingMapper shipping, ProductOptionMapper options) {
+                        TransactionTemplate tx, ShippingMapper shipping, ProductOptionMapper options,
+                        DiscountCalculator discounts, CouponMapper coupons, PointMapper points) {
+        this.discounts = discounts;
+        this.coupons = coupons;
+        this.points = points;
         this.options = options;
         this.shipping = shipping;
         this.orders = orders;
@@ -49,10 +60,19 @@ public class OrderService {
         this.tx = tx;
     }
 
-    public void receive(long orderId, long itemId) {
-        if (orders.receive(orderId, itemId) == 0) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "발송된 상품만 수령확인할 수 있습니다");
-        }
+    /** 수령확인하면 실제로 낸 금액(할인 제외)의 1%를 적립한다. */
+    public void receive(long buyerId, long orderId, long itemId) {
+        tx.executeWithoutResult(s -> {
+            if (orders.receive(orderId, itemId) == 0) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "발송된 상품만 수령확인할 수 있습니다");
+            }
+            OrderItem item = orders.findItem(orderId, itemId).orElseThrow();
+            long earn = (item.amount() - item.couponShare() - item.pointShare()) / 100;
+            if (earn > 0 && points.claimEarn(itemId, earn) == 1) {
+                points.add(buyerId, earn);
+                points.record(buyerId, earn, "EARN", orderId);
+            }
+        });
     }
 
     /** 환불과 겹치지 않게 주문 행을 잠그고 발송 처리한다. */
@@ -69,7 +89,8 @@ public class OrderService {
         });
     }
 
-    public Quote quote(List<Item> items) {
+    public Quote quote(long buyerId, QuoteRequest req) {
+        List<Item> items = req.items();
         Map<Long, Long> subtotals = new TreeMap<>();
         for (Item item : items) {
             Line line = line(item);
@@ -81,7 +102,8 @@ public class OrderService {
         }).toList();
         long goods = stores.stream().mapToLong(StoreQuote::subtotal).sum();
         long fees = stores.stream().mapToLong(StoreQuote::shippingFee).sum();
-        return new Quote(goods, fees, goods + fees, stores);
+        var d = discounts.apply(buyerId, goods, req.memberCouponId(), req.usePoints());
+        return new Quote(goods, fees, d.coupon(), d.points(), goods + fees - d.total(), stores);
     }
 
     private Line line(Item item) {
@@ -149,17 +171,31 @@ public class OrderService {
                 fees.put(sellerId, fee);
             }
         });
-        total += fees.values().stream().mapToLong(Long::longValue).sum();
+        var discount = discounts.apply(buyerId, total, req.memberCouponId(), req.usePoints());
+        total += fees.values().stream().mapToLong(Long::longValue).sum() - discount.total();
 
         Shipping to = req.shipping();
         long orderId = orders.insertOrder(buyerId, total, to == null ? null : to.recipient(),
-                to == null ? null : to.phone(), to == null ? null : to.address());
-        for (Line line : lines) {
+                to == null ? null : to.phone(), to == null ? null : to.address(), discount.coupon(), discount.points());
+        List<Long> amounts = lines.stream().map(l -> l.unitPrice() * l.quantity()).toList();
+        long[] couponShares = DiscountCalculator.allocate(discount.coupon(), amounts);
+        long[] pointShares = DiscountCalculator.allocate(discount.points(), amounts);
+        for (int i = 0; i < lines.size(); i++) {
+            Line line = lines.get(i);
             Product p = line.product();
             ProductOption option = line.option();
-            orders.insertItem(orderId, p.id(), p.sellerId(), line.unitPrice(), line.quantity(),
-                    line.unitPrice() * line.quantity(), option == null ? null : option.id(),
-                    option == null ? null : option.name());
+            orders.insertItem(orderId, p.id(), p.sellerId(), line.unitPrice(), line.quantity(), amounts.get(i),
+                    option == null ? null : option.id(), option == null ? null : option.name(),
+                    couponShares[i], pointShares[i]);
+        }
+        if (req.memberCouponId() != null && coupons.markUsed(req.memberCouponId(), buyerId, orderId) == 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 사용한 쿠폰입니다");
+        }
+        if (discount.points() > 0) {
+            if (points.spend(buyerId, discount.points()) == 0) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "적립금이 부족합니다");
+            }
+            points.record(buyerId, -discount.points(), "USE", orderId);
         }
         fees.forEach((sellerId, fee) -> shipping.insertOrderShipping(orderId, sellerId, fee));
         return new CreatedResponse(orderId, total);

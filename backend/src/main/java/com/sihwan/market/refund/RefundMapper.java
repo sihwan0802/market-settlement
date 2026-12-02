@@ -9,11 +9,11 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 public interface RefundMapper {
 
-    @Select("INSERT INTO refund (payment_id, order_item_id, amount, shipping_fee, reason, status) "
-            + "VALUES (#{paymentId}, #{orderItemId}, #{amount}, #{shippingFee}, #{reason}, 'REQUESTED') RETURNING id")
+    @Select("INSERT INTO refund (payment_id, order_item_id, amount, shipping_fee, discount, reason, status) "
+            + "VALUES (#{paymentId}, #{orderItemId}, #{amount}, #{shippingFee}, #{discount}, #{reason}, 'REQUESTED') RETURNING id")
     long insertRequested(@Param("paymentId") long paymentId, @Param("orderItemId") long orderItemId,
                          @Param("amount") long amount, @Param("shippingFee") long shippingFee,
-                         @Param("reason") String reason);
+                         @Param("discount") long discount, @Param("reason") String reason);
 
     @Update("UPDATE refund SET status = 'COMPLETED', refunded_at = now() WHERE id = #{id} AND status = 'REQUESTED'")
     int markCompleted(@Param("id") long id);

@@ -1,7 +1,78 @@
-import { useState } from 'react';
-import { api, dateTime, DELIVERY_STATUS, ORDER_STATUS, Pager, SETTLEMENT_STATUS, Table, usePage, won } from './common.jsx';
+import { useEffect, useState } from 'react';
+import { api, couponText, dateTime, DELIVERY_STATUS, ORDER_STATUS, Pager, SETTLEMENT_STATUS, Table, usePage, won } from './common.jsx';
 
 const REFUND_STATUS = { REQUESTED: '처리중', COMPLETED: '완료', FAILED: '실패' };
+
+export function AdminCoupons({ token, run, fail, notify }) {
+  const [rows, setRows] = useState(null);
+  const [type, setType] = useState('FIXED');
+  const load = () => api('/api/admin/coupons', { token }).then(setRows).catch(fail);
+  useEffect(() => { load(); }, [token]);
+
+  const create = (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const f = Object.fromEntries(new FormData(form));
+    run(async () => {
+      await api('/api/admin/coupons', {
+        method: 'POST', token,
+        body: {
+          ...f, value: Number(f.value), maxDiscount: Number(f.maxDiscount || 0),
+          minOrderAmount: Number(f.minOrderAmount || 0), maxIssue: Number(f.maxIssue || 0),
+        },
+      });
+      form.reset();
+      setType('FIXED');
+      await load();
+      notify('쿠폰을 만들었습니다.');
+    });
+  };
+
+  const toggle = (c) => run(async () => {
+    await api(`/api/admin/coupons/${c.id}/active`, { method: 'PUT', token, body: { active: !c.active } });
+    await load();
+  });
+
+  return (
+    <>
+      <section>
+        <h2>쿠폰 만들기</h2>
+        <form className="inline" onSubmit={create}>
+          <label>코드 (영문·숫자)<input name="code" maxLength={30} pattern="[A-Za-z0-9]{4,30}" required /></label>
+          <label>이름<input name="name" maxLength={100} required /></label>
+          <label>종류
+            <select name="discountType" value={type} onChange={(e) => setType(e.target.value)}>
+              <option value="FIXED">정액 (원)</option>
+              <option value="PERCENT">정률 (%)</option>
+            </select>
+          </label>
+          <label>{type === 'FIXED' ? '할인 금액' : '할인율'}<input name="value" type="number" min={1} max={type === 'FIXED' ? 10000000 : 100} required /></label>
+          {type === 'PERCENT' && <label>최대 할인 (0이면 없음)<input name="maxDiscount" type="number" min={0} defaultValue={0} /></label>}
+          <label>최소 주문금액<input name="minOrderAmount" type="number" min={0} defaultValue={0} /></label>
+          <label>만료일<input name="expiresOn" type="date" required /></label>
+          <label>발급 수량 (0이면 제한 없음)<input name="maxIssue" type="number" min={0} defaultValue={0} /></label>
+          <button className="primary">만들기</button>
+        </form>
+      </section>
+      <section>
+        <h2>쿠폰 목록</h2>
+        <Table head={['코드', '이름', '혜택', '만료', '발급', '상태', '']} rows={rows} empty="만든 쿠폰이 없습니다.">
+          {(c) => (
+            <tr key={c.id}>
+              <td>{c.code}</td>
+              <td>{c.name}</td>
+              <td>{couponText(c)}</td>
+              <td>{dateTime(c.expiresAt)}</td>
+              <td className="num">{c.issued}{c.maxIssue ? ` / ${c.maxIssue}` : ''}</td>
+              <td>{c.active ? '사용 가능' : '중지'}</td>
+              <td className="actions"><button onClick={() => toggle(c)}>{c.active ? '중지' : '다시 열기'}</button></td>
+            </tr>
+          )}
+        </Table>
+      </section>
+    </>
+  );
+}
 
 export function AdminSettlements({ token, run, fail, notify }) {
   const list = usePage('/api/admin/settlements', { token, fail });

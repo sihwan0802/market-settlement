@@ -1,5 +1,7 @@
 package com.sihwan.market.order;
 
+import com.sihwan.market.benefit.CouponMapper;
+import com.sihwan.market.benefit.PointMapper;
 import com.sihwan.market.product.StockReservation;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -14,9 +16,14 @@ public class OrderExpiryService {
     private final int expireMinutes;
 
     private final StockReservation reservation;
+    private final CouponMapper coupons;
+    private final PointMapper points;
 
     public OrderExpiryService(OrderMapper orders, TransactionTemplate tx, StockReservation reservation,
+                              CouponMapper coupons, PointMapper points,
                               @Value("${app.order.expire-minutes}") int expireMinutes) {
+        this.coupons = coupons;
+        this.points = points;
         this.reservation = reservation;
         this.orders = orders;
         this.tx = tx;
@@ -36,6 +43,9 @@ public class OrderExpiryService {
             }
             orders.restoreStock(id);
             orders.restoreOptionStock(id);
+            coupons.restoreByOrder(id);
+            points.recordRestoreUnpaid(id); // 잔액을 올리기 전에, 기록할 금액이 남아 있을 때
+            points.restoreUnpaid(id);
             orders.findProductIds(id).forEach(reservation::invalidateAfterCommit);
             return true;
         }));

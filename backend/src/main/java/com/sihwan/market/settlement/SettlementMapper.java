@@ -21,7 +21,7 @@ public interface SettlementMapper {
             + "ORDER BY type, id")
     List<SellerLine> findSales(@Param("from") OffsetDateTime from, @Param("to") OffsetDateTime to);
 
-    @Select("SELECT oi.seller_id, r.id, r.amount, r.shipping_fee, 'REFUND' AS type FROM refund r JOIN order_item oi ON oi.id = r.order_item_id "
+    @Select("SELECT oi.seller_id, r.id, r.amount + r.discount, r.shipping_fee, 'REFUND' AS type FROM refund r JOIN order_item oi ON oi.id = r.order_item_id "
             + "WHERE r.status = 'COMPLETED' AND r.refunded_at >= #{from} AND r.refunded_at < #{to} ORDER BY r.id")
     List<SellerLine> findRefunds(@Param("from") OffsetDateTime from, @Param("to") OffsetDateTime to);
 
@@ -78,7 +78,7 @@ public interface SettlementMapper {
             + "shipping AS (SELECT os.seller_id, (p.paid_at AT TIME ZONE 'Asia/Seoul')::date AS d, SUM(os.fee) AS amt "
             + "  FROM order_shipping os JOIN payment p ON p.order_id = os.order_id "
             + "  WHERE p.status IN ('PAID', 'CANCELED') GROUP BY 1, 2), "
-            + "refunds AS (SELECT oi.seller_id, (r.refunded_at AT TIME ZONE 'Asia/Seoul')::date AS d, SUM(r.amount) AS amt, "
+            + "refunds AS (SELECT oi.seller_id, (r.refunded_at AT TIME ZONE 'Asia/Seoul')::date AS d, SUM(r.amount + r.discount) AS amt, "
             + "  SUM(r.shipping_fee) AS ship "
             + "  FROM refund r JOIN order_item oi ON oi.id = r.order_item_id "
             + "  WHERE r.status = 'COMPLETED' GROUP BY 1, 2), "

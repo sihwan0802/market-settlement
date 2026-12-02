@@ -1,5 +1,6 @@
 package com.sihwan.market.refund;
 
+import com.sihwan.market.benefit.PointMapper;
 import com.sihwan.market.order.Order;
 import com.sihwan.market.order.OrderItem;
 import com.sihwan.market.order.OrderMapper;
@@ -29,12 +30,15 @@ public class RefundService {
     private final StockReservation reservation;
     private final ShippingMapper shipping;
     private final ReturnMapper returns;
+    private final PointMapper points;
 
     private record Accepted(long id, long amount) {}
 
     public RefundService(OrderMapper orders, PaymentMapper payments, RefundMapper refunds,
                          PortOneClient portOne, TransactionTemplate tx, StockReservation reservation,
-                         ShippingMapper shipping, ReturnMapper returns) {
+                         ShippingMapper shipping, ReturnMapper returns,
+                         PointMapper points) {
+        this.points = points;
         this.returns = returns;
         this.shipping = shipping;
         this.reservation = reservation;
@@ -84,11 +88,14 @@ public class RefundService {
                 orders.lockById(orderId);
                 check.run();
                 long outbound = shippingToReturn(item.id());
+                // 쿠폰·적립금으로 할인받은 몫은 현금으로 돌려주지 않는다 (적립금은 아래에서 돌려준다)
+                long discount = item.couponShare() + item.pointShare();
+                long paid = item.amount() - discount;
                 // 환불액은 0보다 커야 해서, 반품 배송비가 더 크면 1원은 남긴다
-                long charged = Math.min(returnFee, item.amount() + outbound - 1);
+                long charged = Math.min(returnFee, paid + outbound - 1);
                 long fee = outbound - charged; // 음수면 판매자가 받는 반품 배송비 (수수료 없음)
-                long amount = item.amount() + fee;
-                return new Accepted(refunds.insertRequested(payment.id(), item.id(), amount, fee, reason), amount);
+                long amount = paid + fee;
+                return new Accepted(refunds.insertRequested(payment.id(), item.id(), amount, fee, discount, reason), amount);
             });
         } catch (DuplicateKeyException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 환불 처리된 항목입니다");
@@ -141,6 +148,16 @@ public class RefundService {
                 }
             }
             returns.completeByItem(item.id()); // 복구 배치로 끝난 환불도 신청을 닫는다
+            long buyerId = orders.findById(orderId).orElseThrow().buyerId();
+            if (item.pointShare() > 0) {
+                points.add(buyerId, item.pointShare());
+                points.record(buyerId, item.pointShare(), "RESTORE", orderId);
+            }
+            long earned = points.earnedOf(item.id());
+            if (earned > 0) {
+                points.take(buyerId, earned);
+                points.record(buyerId, -earned, "REVOKE", orderId);
+            }
             reservation.invalidateAfterCommit(item.productId());
             boolean all = refunds.countCompleted(orderId) >= orders.countItems(orderId);
             String status = all ? "REFUNDED" : "PARTIAL_REFUNDED";

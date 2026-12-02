@@ -54,7 +54,8 @@ public class OrderQueryService {
                                 i.returnType(), i.returnStatus(), i.returnReply(), i.returnable()),
                         Collectors.toList())));
         return rows.stream().map(r -> new OrderView(r.id(), r.status(), r.totalAmount(), r.orderedAt(),
-                r.recipient(), r.phone(), r.address(), items.getOrDefault(r.id(), List.of()))).toList();
+                r.recipient(), r.phone(), r.address(), items.getOrDefault(r.id(), List.of()),
+                r.couponDiscount(), r.pointsUsed())).toList();
     }
 
     private static int clampSize(int size) {

@@ -20,6 +20,9 @@
 ## ER 다이어그램
 ```mermaid
 erDiagram
+    COUPON ||--o{ MEMBER_COUPON : issued
+    MEMBER ||--o{ MEMBER_COUPON : owns
+    MEMBER ||--o{ POINT_HISTORY : has
     ORDER_ITEM ||--o{ RETURN_REQUEST : returns
     PRODUCT ||--o{ PRODUCT_OPTION : offers
     PRODUCT_OPTION |o--o{ ORDER_ITEM : chosen
@@ -154,6 +157,13 @@ erDiagram
 - 단순변심은 반품만 가능하고 가게 배송비를 환불액에서 뺀다 (`refund.shipping_fee`가 음수일 수 있다).
 - 불량품은 돌려받아도 재고에 넣지 않는다.
 
+## 쿠폰·적립금
+- 쿠폰은 관리자가 만들고 구매자가 코드를 입력해 받는다. 주문당 1장, 적립금과 함께 쓸 수 있다.
+- 할인은 상품 금액의 절반까지. `orders.total_amount`는 할인 뒤 실제 결제금액이고, 할인은 상품 금액에 비례해 `order_item`에 나눠 둔다.
+- 환불: 현금은 낸 금액만. 쓴 적립금은 돌려주고, 쿠폰은 돌려주지 않는다. 수령확인 때 적립한 분은 회수한다.
+- 결제 전에 취소·만료된 주문은 쿠폰과 적립금을 모두 되돌린다.
+- 수령확인하면 낸 금액의 1% 적립. `order_item.points_earned`로 한 번만.
+
 ## 배송비
 - 가게별 배송비와 무료 기준. 주문 시점 금액을 `order_shipping`에 고정한다.
 - 환불: 같은 주문의 그 가게 상품이 모두 환불될 때 마지막 환불에 배송비를 더한다 (`refund.shipping_fee`).
@@ -163,6 +173,7 @@ erDiagram
 ```
 gross_sales   = Σ 전일 PAID 주문의 order_item.amount (해당 판매자)
 refund_amount = Σ 전일 COMPLETED 환불 금액 (해당 판매자의 항목)
+refund_amount  = 전일 환불의 (현금 환불액 + 할인 몫). 할인은 플랫폼이 부담하므로 판매자 정산은 할인 전 금액
 shipping_amount = 전일 결제된 배송비 − 전일 환불에 포함된 배송비
 fee_amount    = floor((gross_sales − refund_amount − shipping_amount) × fee_rate)
 net_amount    = gross_sales − refund_amount − fee_amount

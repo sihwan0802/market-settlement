@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Login, MyPage } from './Account.jsx';
-import { AdminOrders, AdminRefunds, AdminSettlements } from './Admin.jsx';
+import { AdminCoupons, AdminOrders, AdminRefunds, AdminSettlements } from './Admin.jsx';
 import { api } from './common.jsx';
 import { SellerProducts, SellerQuestions, SellerReturns, SellerSales, Settlements } from './Seller.jsx';
 import { Cart, finishRedirect, Orders, ProductDetail, Products, Wishes } from './Shop.jsx';
@@ -9,7 +9,7 @@ import { Cart, finishRedirect, Orders, ProductDetail, Products, Wishes } from '.
 const MENU = {
   BUYER: [['', '전체 상품'], ['orders', '주문내역'], ['wishes', '찜']],
   SELLER: [['', '전체 상품'], ['seller-products', '상품관리'], ['sales', '판매내역'], ['returns', '반품·교환'], ['questions', '문의'], ['settlements', '정산내역']],
-  ADMIN: [['', '전체 상품'], ['admin', '정산 관리'], ['admin-orders', '주문'], ['admin-refunds', '환불']],
+  ADMIN: [['', '전체 상품'], ['admin', '정산 관리'], ['admin-orders', '주문'], ['admin-refunds', '환불'], ['admin-coupons', '쿠폰']],
 };
 
 function parseHash() {
@@ -123,6 +123,7 @@ export default function App() {
     admin: <AdminSettlements {...shared} />,
     'admin-orders': <AdminOrders key={param} orderId={param} {...shared} />,
     'admin-refunds': <AdminRefunds {...shared} />,
+    'admin-coupons': <AdminCoupons {...shared} />,
     mypage: <MyPage {...shared} />,
   }[current];
 

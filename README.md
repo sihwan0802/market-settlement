@@ -102,6 +102,7 @@ erDiagram
 | 상품 사진 | `POST /api/seller/images` (JPG·PNG·WEBP 2MB), `GET /api/images/{id}` |
 | 상품 옵션 | `GET /api/products/{id}/options`, `PUT /api/products/{id}/options` (판매자, 전체 목록 교체) |
 | 반품·교환 | 신청·취소 `POST/DELETE /api/orders/{orderId}/items/{itemId}/return`, 판매자 `GET /api/seller/returns`, `POST /api/seller/returns/{id}/complete`, `/reject` |
+| 알림 | `GET /api/me/notifications`, `GET /api/me/notifications/unread-count`, `POST /api/me/notifications/{id}/read`, `POST /api/me/notifications/read-all` |
 | 쿠폰·적립금 | 내 쿠폰 `GET/POST /api/me/coupons`(코드 등록), `GET /api/me/points`, 주문 시 `memberCouponId`·`usePoints`, 관리자 `GET/POST /api/admin/coupons` |
 | 배송비 | `GET/PUT /api/seller/shipping-policy`, `GET /api/products/{id}/shipping`, 주문 전 금액 `POST /api/orders/quote` |
 | 주문·환불 (관리자) | `GET /api/admin/orders`, `GET /api/admin/refunds` |

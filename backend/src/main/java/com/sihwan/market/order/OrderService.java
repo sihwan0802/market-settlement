@@ -1,5 +1,6 @@
 package com.sihwan.market.order;
 
+import com.sihwan.market.notification.NotificationMapper;
 import com.sihwan.market.order.OrderDtos.CreateRequest;
 import com.sihwan.market.order.OrderDtos.CreatedResponse;
 import com.sihwan.market.order.OrderDtos.Item;
@@ -39,6 +40,7 @@ public class OrderService {
     private final DiscountCalculator discounts;
     private final CouponMapper coupons;
     private final PointMapper points;
+    private final NotificationMapper notifications;
 
     private record Line(Product product, ProductOption option, int quantity) {
         long unitPrice() {
@@ -46,13 +48,14 @@ public class OrderService {
         }
     }
 
-    public OrderService(OrderMapper orders, ProductMapper products, StockReservation reservation,
+    public OrderService(NotificationMapper notifications, OrderMapper orders, ProductMapper products, StockReservation reservation,
                         TransactionTemplate tx, ShippingMapper shipping, ProductOptionMapper options,
                         DiscountCalculator discounts, CouponMapper coupons, PointMapper points) {
         this.discounts = discounts;
         this.coupons = coupons;
         this.points = points;
         this.options = options;
+        this.notifications = notifications;
         this.shipping = shipping;
         this.orders = orders;
         this.products = products;
@@ -71,6 +74,7 @@ public class OrderService {
             if (earn > 0 && points.claimEarn(itemId, earn) == 1) {
                 points.add(buyerId, earn);
                 points.record(buyerId, earn, "EARN", orderId);
+                notifications.toMember(buyerId, "적립금 " + earn + "원이 적립되었습니다", "mypage");
             }
         });
     }
@@ -86,6 +90,7 @@ public class OrderService {
             if (orders.ship(itemId, trackingNo) == 0) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "발송할 수 없는 상품입니다");
             }
+            notifications.toBuyerOfOrder(orderId, "상품이 발송되었습니다 (주문 " + orderId + "번)", "orders");
         });
     }
 

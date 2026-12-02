@@ -1,5 +1,6 @@
 package com.sihwan.market.refund;
 
+import com.sihwan.market.notification.NotificationMapper;
 import com.sihwan.market.benefit.PointMapper;
 import com.sihwan.market.order.Order;
 import com.sihwan.market.order.OrderItem;
@@ -31,13 +32,15 @@ public class RefundService {
     private final ShippingMapper shipping;
     private final ReturnMapper returns;
     private final PointMapper points;
+    private final NotificationMapper notifications;
 
     private record Accepted(long id, long amount) {}
 
     public RefundService(OrderMapper orders, PaymentMapper payments, RefundMapper refunds,
                          PortOneClient portOne, TransactionTemplate tx, StockReservation reservation,
                          ShippingMapper shipping, ReturnMapper returns,
-                         PointMapper points) {
+                         PointMapper points, NotificationMapper notifications) {
+        this.notifications = notifications;
         this.points = points;
         this.returns = returns;
         this.shipping = shipping;
@@ -158,6 +161,7 @@ public class RefundService {
                 points.take(buyerId, earned);
                 points.record(buyerId, -earned, "REVOKE", orderId);
             }
+            notifications.toMember(buyerId, "환불이 완료되었습니다 (주문 " + orderId + "번)", "orders");
             reservation.invalidateAfterCommit(item.productId());
             boolean all = refunds.countCompleted(orderId) >= orders.countItems(orderId);
             String status = all ? "REFUNDED" : "PARTIAL_REFUNDED";

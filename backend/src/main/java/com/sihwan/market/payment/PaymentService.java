@@ -1,5 +1,6 @@
 package com.sihwan.market.payment;
 
+import com.sihwan.market.notification.NotificationMapper;
 import com.sihwan.market.order.Order;
 import com.sihwan.market.order.OrderMapper;
 import com.sihwan.market.payment.PaymentDtos.ConfirmResponse;
@@ -20,8 +21,11 @@ public class PaymentService {
     private final PaymentMapper payments;
     private final PortOneClient portOne;
     private final TransactionTemplate tx;
+    private final NotificationMapper notifications;
 
-    public PaymentService(OrderMapper orders, PaymentMapper payments, PortOneClient portOne, TransactionTemplate tx) {
+    public PaymentService(OrderMapper orders, PaymentMapper payments, PortOneClient portOne, TransactionTemplate tx,
+                          NotificationMapper notifications) {
+        this.notifications = notifications;
         this.orders = orders;
         this.payments = payments;
         this.portOne = portOne;
@@ -89,6 +93,7 @@ public class PaymentService {
                     s.setRollbackOnly();
                     return false;
                 }
+                notifications.toSellersOfOrder(orderId, "새 주문이 들어왔습니다 (주문 " + orderId + "번)", "sales");
                 return true;
             }));
             if (!ok) {

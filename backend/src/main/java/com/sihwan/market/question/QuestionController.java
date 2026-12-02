@@ -1,5 +1,7 @@
 package com.sihwan.market.question;
 
+import org.springframework.transaction.annotation.Transactional;
+import com.sihwan.market.notification.NotificationMapper;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -23,8 +25,10 @@ public class QuestionController {
     public record Text(@NotBlank @Size(max = 1000) String content) {}
 
     private final QuestionMapper questions;
+    private final NotificationMapper notifications;
 
-    public QuestionController(QuestionMapper questions) {
+    public QuestionController(QuestionMapper questions, NotificationMapper notifications) {
+        this.notifications = notifications;
         this.questions = questions;
     }
 
@@ -38,10 +42,12 @@ public class QuestionController {
 
     @PostMapping("/api/products/{productId}/questions")
     @ResponseStatus(HttpStatus.CREATED)
+    @Transactional
     public void ask(@AuthenticationPrincipal Jwt jwt, @PathVariable long productId, @Valid @RequestBody Text req) {
         if (questions.insert(memberId(jwt), productId, req.content().strip()) == 0) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "상품이 없습니다");
         }
+        notifications.toSellerOfProduct(productId, "새 상품 문의가 등록되었습니다", "questions");
     }
 
     @GetMapping("/api/seller/questions")
@@ -54,10 +60,12 @@ public class QuestionController {
 
     @PutMapping("/api/seller/questions/{id}/answer")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
     public void answer(@AuthenticationPrincipal Jwt jwt, @PathVariable long id, @Valid @RequestBody Text req) {
         if (questions.answer(memberId(jwt), id, req.content().strip()) == 0) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "문의가 없습니다");
         }
+        notifications.toAsker(id, "문의에 답변이 달렸습니다");
     }
 
     private static long memberId(Jwt jwt) {

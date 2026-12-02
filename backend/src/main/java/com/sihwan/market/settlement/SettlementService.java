@@ -1,5 +1,6 @@
 package com.sihwan.market.settlement;
 
+import com.sihwan.market.notification.NotificationMapper;
 import org.springframework.http.HttpStatus;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
@@ -32,9 +33,11 @@ public class SettlementService {
     private final SettlementLock lock;
     private final Timer runTimer;
     private final SettlementNotifier notifier;
+    private final NotificationMapper notifications;
 
     public SettlementService(SettlementMapper mapper, TransactionTemplate tx, SettlementLock lock, MeterRegistry meters,
-                             SettlementNotifier notifier) {
+                             SettlementNotifier notifier, NotificationMapper notifications) {
+        this.notifications = notifications;
         this.lock = lock;
         this.notifier = notifier;
         this.runTimer = Timer.builder("settlement.run").description("정산 한 번(하루치)의 소요 시간").register(meters);
@@ -151,9 +154,12 @@ public class SettlementService {
         if (findInconsistent().contains(id)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "원천 금액과 맞지 않아 확정할 수 없습니다");
         }
-        if (mapper.approve(id, adminId) == 0) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 확정된 정산입니다");
-        }
+        tx.executeWithoutResult(s -> {
+            if (mapper.approve(id, adminId) == 0) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 확정된 정산입니다");
+            }
+            notifications.toSellerOfSettlement(id, "정산이 확정되었습니다", "settlements");
+        });
     }
 
     private void requireExists(long id) {

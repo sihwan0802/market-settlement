@@ -1,7 +1,8 @@
 :root {
   /* 영수증 디자인: 감열지 바탕, 잉크 한 색, 점선 절취선, 도장 빨강 */
   --ink: #1c1b19; --sub: #6b675e; --line: #cfc9bb; --soft: #ebe6da; --paper: #f4f1ea; --sheet: #fffdf8; --stamp: #b8321f;
-  font-family: "Nanum Gothic Coding", "D2Coding", "Malgun Gothic", monospace; font-size: 15px; color: var(--ink); background: var(--paper);
+  --num: "IBM Plex Mono", "IBM Plex Sans KR", monospace; /* 가격·번호만 고정폭 */
+  font-family: "IBM Plex Sans KR", "Malgun Gothic", sans-serif; font-size: 15px; color: var(--ink); background: var(--paper);
 }
 body { margin: 0; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }
 #root { display: flex; flex-direction: column; min-height: 100vh; }
@@ -9,13 +10,15 @@ a { color: inherit; text-decoration: none; }
 .wrap { width: 100%; max-width: 1080px; margin: 0 auto; padding: 0 24px; box-sizing: border-box; }
 main.wrap { padding-bottom: 96px; }
 section { margin-top: 48px; }
-h1, h2, h3 { font-weight: 700; }
+h1, h2, h3 { font-weight: 600; letter-spacing: -0.01em; }
+.price, .card-no, .card-text strong, td.num, .sum strong, .summary strong, .total strong { font-family: var(--num); }
 h1 { font-size: 1.6rem; margin: 0; }
 h2 { font-size: 1.15rem; margin: 0 0 16px; padding-bottom: 8px; border-bottom: 1px dashed var(--ink); }
 
 header { background: var(--sheet); border-bottom: 3px double var(--ink); }
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 32px; padding-top: 14px; }
-.logo { display: grid; line-height: 1.2; font-size: 1.35rem; font-weight: 700; letter-spacing: 0.28em; white-space: nowrap; }
+.logo { display: grid; grid-template-columns: auto auto; align-items: center; column-gap: 10px; line-height: 1.2; font-size: 1.35rem; font-weight: 700; letter-spacing: 0.28em; white-space: nowrap; }
+.logo::before { content: ""; grid-row: span 2; width: 38px; height: 40px; background: url("./mark.svg") center / contain no-repeat; }
 .logo::after { content: "작은 가게들의 계산대"; font-size: 0.68rem; font-weight: 400; letter-spacing: 0; color: var(--sub); }
 nav { display: flex; gap: 22px; white-space: nowrap; overflow-x: auto; }
 /* 메뉴가 많은 판매자·관리자도 눌리지 않게 메뉴는 항상 둘째 줄 */
@@ -139,15 +142,17 @@ footer { margin-top: auto; background: var(--sheet); border-top: 3px double var(
 footer .wrap { padding-top: 28px; padding-bottom: 28px; }
 footer strong { color: var(--ink); }
 footer p { margin: 2px 0 0; }
-footer .wrap::after { content: ""; display: block; width: 180px; height: 34px; margin: 14px auto 0; background: repeating-linear-gradient(90deg, var(--ink) 0 2px, transparent 2px 4px, var(--ink) 4px 5px, transparent 5px 9px, var(--ink) 9px 12px, transparent 12px 14px); }
+footer .wrap::before { content: ""; display: block; width: 46px; height: 48px; margin: 0 auto 8px; background: url("./mark.svg") center / contain no-repeat; }
 
 @media (max-width: 760px) {
   .wrap { padding: 0 16px; }
   .bar { gap: 10px 20px; padding-top: 12px; }
   .account { margin-left: auto; gap: 14px; }
   nav { gap: 18px; }
+  .bar nav { border-top: 0; padding-top: 0; }
   .bar .search { order: 2; margin: 0; flex-basis: 100%; }
   .bar .search input { width: 100%; box-sizing: border-box; }
+  .logo::before { grid-row: auto; width: 30px; height: 32px; }
   .logo::after { display: none; }
   section { margin-top: 28px; }
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 12px; }

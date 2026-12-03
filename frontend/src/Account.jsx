@@ -55,12 +55,12 @@ export function ForgotPassword({ run, notify }) {
   );
 }
 
-export function ResetPassword({ token, run, notify }) {
+export function ResetPassword({ linkToken, run, notify }) {
   const submit = (e) => {
     e.preventDefault();
     const newPassword = new FormData(e.target).get('newPassword');
     run(async () => {
-      await api('/api/auth/password/reset', { method: 'POST', body: { token, newPassword } });
+      await api('/api/auth/password/reset', { method: 'POST', body: { token: linkToken, newPassword } });
       notify('비밀번호를 바꿨습니다. 새 비밀번호로 로그인해 주세요.');
       location.hash = 'login';
     });
@@ -76,7 +76,7 @@ export function ResetPassword({ token, run, notify }) {
   );
 }
 
-export function VerifyEmail({ token, run, notify, refreshMe }) {
+export function VerifyEmail({ linkToken, run, notify, refreshMe }) {
   const [done, setDone] = useState(false);
   const started = useRef(false); // 개발 모드는 효과를 두 번 돌려서, 일회용 링크가 두 번째에 실패로 보인다
   // 메일의 링크를 열면 바로 인증한다
@@ -84,12 +84,12 @@ export function VerifyEmail({ token, run, notify, refreshMe }) {
     if (started.current) return;
     started.current = true;
     run(async () => {
-      await api('/api/auth/email/verify', { method: 'POST', body: { token } });
+      await api('/api/auth/email/verify', { method: 'POST', body: { token: linkToken } });
       setDone(true);
       notify('이메일 인증이 끝났습니다.');
       refreshMe();
     });
-  }, [token]);
+  }, [linkToken]);
   return (
     <section>
       <h2>이메일 인증</h2>
@@ -265,6 +265,11 @@ function Benefits({ token, run, fail, notify }) {
 }
 
 export function MyPage({ token, role, run, fail, notify, login }) {
+  const [hasPassword, setHasPassword] = useState(null); // 소셜 가입 계정은 비밀번호가 없다
+  useEffect(() => {
+    api('/api/me', { token }).then((me) => setHasPassword(me.hasPassword)).catch(fail);
+  }, [token]);
+
   const changePassword = (e) => {
     e.preventDefault();
     const form = e.target;
@@ -290,19 +295,24 @@ export function MyPage({ token, role, run, fail, notify, login }) {
     <>
       {role === 'BUYER' && <Benefits token={token} run={run} fail={fail} notify={notify} />}
       {role === 'BUYER' && <Addresses token={token} run={run} fail={fail} />}
-      <section>
-        <h2>비밀번호 변경</h2>
-        <form className="stack" onSubmit={changePassword}>
-          <label>현재 비밀번호<input name="currentPassword" type="password" autoComplete="current-password" required /></label>
-          <label>새 비밀번호<input name="newPassword" type="password" minLength={8} autoComplete="new-password" required /></label>
-          <button className="primary">변경</button>
-        </form>
-      </section>
-      {role === 'BUYER' && (
+      {hasPassword && (
+        <section>
+          <h2>비밀번호 변경</h2>
+          <form className="stack" onSubmit={changePassword}>
+            <label>현재 비밀번호<input name="currentPassword" type="password" autoComplete="current-password" required /></label>
+            <label>새 비밀번호<input name="newPassword" type="password" minLength={8} autoComplete="new-password" required /></label>
+            <button className="primary">변경</button>
+          </form>
+        </section>
+      )}
+      {role === 'BUYER' && hasPassword !== null && (
         <section>
           <h2>회원 탈퇴</h2>
           <form className="stack" onSubmit={withdraw}>
-            <label>비밀번호<input name="password" type="password" autoComplete="current-password" required /></label>
+            <p className="note">탈퇴하면 되돌릴 수 없고, 배송지와 찜 목록이 삭제됩니다.</p>
+            {hasPassword
+              ? <label>비밀번호<input name="password" type="password" autoComplete="current-password" required /></label>
+              : <label><input name="agree" type="checkbox" required /> 위 내용을 확인했고 탈퇴합니다</label>}
             <button>탈퇴하기</button>
           </form>
         </section>

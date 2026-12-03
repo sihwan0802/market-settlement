@@ -64,7 +64,7 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  const refreshMe = () => api('/api/me', { token }).then((me) => {
+  const refreshMe = () => token && api('/api/me', { token }).then((me) => {
     setRole(me.role);
     setVerified(me.emailVerified);
   }).catch(fail);
@@ -145,8 +145,9 @@ export default function App() {
     mypage: <MyPage {...shared} />,
     notifications: <Notifications {...shared} />,
     forgot: <ForgotPassword {...shared} />,
-    reset: <ResetPassword key={param} token={param} {...shared} />,
-    verify: <VerifyEmail key={param} token={param} {...shared} />,
+    // 메일 링크의 토큰은 shared의 token(로그인 토큰)에 덮이지 않게 다른 이름으로 넘긴다
+    reset: <ResetPassword key={param} linkToken={param} {...shared} />,
+    verify: <VerifyEmail key={param} linkToken={param} {...shared} />,
     oauth: <OAuthDone key={param} code={param} {...shared} />,
     'oauth-failed': <OAuthFailed key={param} message={param} {...shared} />,
   }[current];

@@ -66,7 +66,9 @@ public class AuthService {
 
     @Transactional
     public void withdraw(long memberId, String password) {
-        Member m = verifiedMember(memberId, password);
+        // 소셜 계정은 비밀번호가 없어서 로그인 토큰만으로 확인한다
+        Member m = members.findActiveById(memberId).filter(found -> !hasPassword(found))
+                .orElseGet(() -> verifiedMember(memberId, password));
         // 미정산 금액과 진행 중 주문을 확인하는 판매자 탈퇴 규칙은 아직 없어서 막아 둔다
         if ("SELLER".equals(m.role()) || "ADMIN".equals(m.role())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "판매자와 관리자는 탈퇴할 수 없습니다");
@@ -81,9 +83,18 @@ public class AuthService {
         members.withdraw(m.id());
     }
 
+    /** 소셜 로그인으로 가입한 계정은 비밀번호 해시가 '!'다. */
+    public boolean hasPassword(long memberId) {
+        return members.findActiveById(memberId).map(AuthService::hasPassword).orElse(false);
+    }
+
+    private static boolean hasPassword(Member m) {
+        return !"!".equals(m.passwordHash());
+    }
+
     private Member verifiedMember(long memberId, String password) {
         return members.findActiveById(memberId)
-                .filter(found -> encoder.matches(password, found.passwordHash()))
+                .filter(found -> password != null && encoder.matches(password, found.passwordHash()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "비밀번호가 올바르지 않습니다"));
     }
 

@@ -88,6 +88,32 @@ class OAuthTest {
     }
 
     @Test
+    void social_member_withdraws_without_a_password_but_a_password_member_cannot() throws Exception {
+        enableBoth();
+        String id = "g-" + UUID.randomUUID();
+        when(client.fetchProfile(eq("GOOGLE"), anyString()))
+                .thenReturn(new OAuthClient.Profile(id, id + "@gmail.test", "탈퇴"));
+        String redirect = loginAndCallback("google");
+        withdraw(exchange(redirect.substring(redirect.indexOf("/#oauth/") + 8), 200), 204);
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM member_oauth WHERE provider_user_id = ?", Long.class, id));
+
+        String email = UUID.randomUUID() + "@test.com";
+        mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"email\":\"%s\",\"password\":\"password123\",\"name\":\"t\",\"role\":\"BUYER\"}".formatted(email)))
+                .andExpect(status().isCreated());
+        withdraw(mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"%s\",\"password\":\"password123\"}".formatted(email)))
+                .andReturn().getResponse().getContentAsString(), 403);
+    }
+
+    // 비밀번호 없이 탈퇴를 요청한다
+    private void withdraw(String tokenResponse, int expected) throws Exception {
+        String token = json.readTree(tokenResponse).get("accessToken").asString();
+        mvc.perform(post("/api/me/withdraw").header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().is(expected));
+    }
+
+    @Test
     void wrong_state_is_rejected_and_same_email_account_is_not_merged() throws Exception {
         enableBoth();
         mvc.perform(get("/api/auth/oauth/google/callback").param("code", "c").param("state", "forged")

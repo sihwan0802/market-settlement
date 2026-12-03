@@ -85,6 +85,6 @@ public class AuthController {
     public Map<String, Object> me(@AuthenticationPrincipal Jwt jwt) {
         long id = Long.parseLong(jwt.getSubject());
         return Map.of("memberId", id, "role", jwt.getClaimAsString("role"), "emailVerified", members.isVerified(id),
-                "hasPassword", auth.hasPassword(id));
+                "hasPassword", auth.hasPassword(id), "linked", members.findProviders(id));
     }
 }

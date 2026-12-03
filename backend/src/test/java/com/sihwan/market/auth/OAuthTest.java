@@ -80,8 +80,9 @@ class OAuthTest {
         assertEquals(true, me.get("emailVerified").asBoolean());
 
         // 같은 소셜 계정으로 다시 오면 새로 만들지 않고 같은 회원이다
-        loginAndCallback("google");
-        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM member_oauth WHERE provider_user_id = ?", Long.class, id));
+        String again = loginAndCallback("google");
+        assertTrue(again.contains("/#oauth/"), again);
+        assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM member_oauth WHERE provider_user_id = ?", Long.class, id));
         // 소셜 계정은 비밀번호로 로그인할 수 없다
         mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"%s@gmail.test\",\"password\":\"!\"}".formatted(id))).andExpect(status().isUnauthorized());
@@ -111,6 +112,53 @@ class OAuthTest {
         String token = json.readTree(tokenResponse).get("accessToken").asString();
         mvc.perform(post("/api/me/withdraw").header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().is(expected));
+    }
+
+    @Test
+    void password_member_links_google_and_then_logs_in_as_the_same_member() throws Exception {
+        enableBoth();
+        String email = UUID.randomUUID() + "@test.com";
+        String id = "g-" + UUID.randomUUID();
+        // 소셜 이메일이 가입 이메일과 같아도, 직접 연결하면 된다
+        when(client.fetchProfile(eq("GOOGLE"), anyString())).thenReturn(new OAuthClient.Profile(id, email, "연결"));
+        String token = signup(email);
+
+        startLink(token, "wrong-password", 403);
+        assertTrue(linkAndCallback(token).endsWith("/#linked/GOOGLE"));
+
+        String redirect = loginAndCallback("google");
+        String social = json.readTree(exchange(redirect.substring(redirect.indexOf("/#oauth/") + 8), 200)).get("accessToken").asString();
+        assertEquals(memberId(token), memberId(social));
+
+        // 한 소셜 계정은 다른 회원에게 붙지 않는다
+        String other = linkAndCallback(signup(UUID.randomUUID() + "@test.com"));
+        assertTrue(other.contains("/#link-failed/"), other);
+    }
+
+    private String signup(String email) throws Exception {
+        mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"email\":\"%s\",\"password\":\"password123\",\"name\":\"t\",\"role\":\"BUYER\"}".formatted(email)))
+                .andExpect(status().isCreated());
+        return json.readTree(mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"%s\",\"password\":\"password123\"}".formatted(email)))
+                .andReturn().getResponse().getContentAsString()).get("accessToken").asString();
+    }
+
+    private MvcResult startLink(String token, String password, int expected) throws Exception {
+        return mvc.perform(post("/api/me/oauth/google/link").header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"%s\"}".formatted(password)))
+                .andExpect(status().is(expected)).andReturn();
+    }
+
+    private String linkAndCallback(String token) throws Exception {
+        Cookie cookie = startLink(token, "password123", 200).getResponse().getCookie("oauth_state");
+        return mvc.perform(get("/api/auth/oauth/google/callback").param("code", "c").param("state", cookie.getValue())
+                .cookie(cookie)).andExpect(status().isFound()).andReturn().getResponse().getRedirectedUrl();
+    }
+
+    private long memberId(String token) throws Exception {
+        return json.readTree(mvc.perform(get("/api/me").header("Authorization", "Bearer " + token))
+                .andReturn().getResponse().getContentAsString()).get("memberId").asLong();
     }
 
     @Test

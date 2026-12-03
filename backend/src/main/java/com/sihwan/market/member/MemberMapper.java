@@ -1,5 +1,6 @@
 package com.sihwan.market.member;
 
+import java.util.List;
 import java.util.Optional;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
@@ -33,6 +34,9 @@ public interface MemberMapper {
     @Insert("INSERT INTO member_oauth (member_id, provider, provider_user_id) VALUES (#{memberId}, #{provider}, #{providerUserId})")
     void insertOauth(@Param("memberId") long memberId, @Param("provider") String provider,
                      @Param("providerUserId") String providerUserId);
+
+    @Select("SELECT provider FROM member_oauth WHERE member_id = #{memberId} ORDER BY provider")
+    List<String> findProviders(@Param("memberId") long memberId);
 
     @Delete("DELETE FROM member_oauth WHERE member_id = #{memberId}")
     void deleteOauth(@Param("memberId") long memberId);

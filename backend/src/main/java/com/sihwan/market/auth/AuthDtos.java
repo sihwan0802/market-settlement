@@ -22,6 +22,8 @@ public final class AuthDtos {
 
     public record WithdrawRequest(String password) {} // 비밀번호가 없는 소셜 계정은 비워 보낸다
 
+    public record LinkRequest(String password) {}
+
     public record TokenRequest(@NotBlank String token) {}
 
     public record ForgotRequest(@NotBlank String email) {}

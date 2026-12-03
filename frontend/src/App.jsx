@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ForgotPassword, Login, MyPage, Notifications, OAuthDone, OAuthFailed, ResetPassword, VerifyEmail } from './Account.jsx';
+import { ForgotPassword, Linked, Login, MyPage, Notifications, OAuthDone, OAuthFailed, ResetPassword, VerifyEmail } from './Account.jsx';
 import { AdminCoupons, AdminOrders, AdminRefunds, AdminSettlements } from './Admin.jsx';
 import { api } from './common.jsx';
 import { SellerProducts, SellerQuestions, SellerReturns, SellerSales, Settlements } from './Seller.jsx';
@@ -108,7 +108,7 @@ export default function App() {
   const menu = token ? MENU[role] ?? [] : [['', '전체 상품']];
   const allowed = [
     ...menu.map(([key]) => key), 'product', 'search', 'store', 'category',
-    ...(token ? ['mypage', 'notifications'] : ['login']),
+    ...(token ? ['mypage', 'notifications', 'linked', 'link-failed'] : ['login']),
     'forgot', 'reset', 'verify', 'oauth', 'oauth-failed',
     ...(role === 'BUYER' ? ['cart'] : []),
   ];
@@ -149,7 +149,9 @@ export default function App() {
     reset: <ResetPassword key={param} linkToken={param} {...shared} />,
     verify: <VerifyEmail key={param} linkToken={param} {...shared} />,
     oauth: <OAuthDone key={param} code={param} {...shared} />,
-    'oauth-failed': <OAuthFailed key={param} message={param} {...shared} />,
+    'oauth-failed': <OAuthFailed key={param} message={param} back="login" {...shared} />,
+    linked: <Linked key={param} provider={param} {...shared} />,
+    'link-failed': <OAuthFailed key={`link-${param}`} message={param} back="mypage" {...shared} />,
   }[current];
 
   return (

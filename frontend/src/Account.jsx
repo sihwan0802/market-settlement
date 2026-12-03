@@ -115,15 +115,62 @@ export function OAuthDone({ code, run, login }) {
   return <section><h2>로그인</h2><p>로그인하는 중입니다...</p></section>;
 }
 
-export function OAuthFailed({ message, fail }) {
+export function OAuthFailed({ message, back, fail }) {
   const shown = useRef(false);
   useEffect(() => {
     if (shown.current) return;
     shown.current = true;
     fail(new Error(message));
-    location.hash = 'login';
+    location.hash = back;
   }, []);
   return null;
+}
+
+const PROVIDER_NAME = { KAKAO: '카카오', GOOGLE: 'Google' };
+
+// 계정 연결을 마치고 돌아온 화면
+export function Linked({ provider, notify }) {
+  const shown = useRef(false);
+  useEffect(() => {
+    if (shown.current) return;
+    shown.current = true;
+    notify(`${PROVIDER_NAME[provider] ?? ''} 계정을 연결했습니다.`);
+    location.hash = 'mypage';
+  }, []);
+  return null;
+}
+
+function SocialLinks({ token, run, fail, me }) {
+  const [providers, setProviders] = useState([]);
+  useEffect(() => {
+    api('/api/auth/oauth/providers').then(setProviders).catch(fail);
+  }, []);
+
+  const link = (e) => {
+    e.preventDefault();
+    const provider = e.nativeEvent.submitter.value;
+    const password = new FormData(e.target).get('password');
+    run(async () => {
+      const res = await api(`/api/me/oauth/${provider.toLowerCase()}/link`, { method: 'POST', token, body: { password } });
+      location.href = res.url;
+    });
+  };
+
+  if (providers.length === 0) return null;
+  const rest = providers.filter((p) => !me.linked.includes(p));
+  return (
+    <section>
+      <h2>소셜 계정 연결</h2>
+      {me.linked.length > 0 && <p className="note">연결됨: {me.linked.map((p) => PROVIDER_NAME[p]).join(', ')}</p>}
+      {rest.length > 0 && (
+        <form className="stack" onSubmit={link}>
+          <p className="note">연결하면 다음부터 그 계정으로도 로그인할 수 있습니다.</p>
+          {me.hasPassword && <label>현재 비밀번호<input name="password" type="password" autoComplete="current-password" required /></label>}
+          {rest.map((p) => <button key={p} value={p}>{PROVIDER_NAME[p]} 연결</button>)}
+        </form>
+      )}
+    </section>
+  );
 }
 
 export function Login({ run, login }) {
@@ -265,10 +312,11 @@ function Benefits({ token, run, fail, notify }) {
 }
 
 export function MyPage({ token, role, run, fail, notify, login }) {
-  const [hasPassword, setHasPassword] = useState(null); // 소셜 가입 계정은 비밀번호가 없다
+  const [me, setMe] = useState(null);
   useEffect(() => {
-    api('/api/me', { token }).then((me) => setHasPassword(me.hasPassword)).catch(fail);
+    api('/api/me', { token }).then(setMe).catch(fail);
   }, [token]);
+  const hasPassword = me?.hasPassword ?? null; // 소셜 가입 계정은 비밀번호가 없다
 
   const changePassword = (e) => {
     e.preventDefault();
@@ -305,6 +353,7 @@ export function MyPage({ token, role, run, fail, notify, login }) {
           </form>
         </section>
       )}
+      {me && <SocialLinks token={token} run={run} fail={fail} me={me} />}
       {role === 'BUYER' && hasPassword !== null && (
         <section>
           <h2>회원 탈퇴</h2>

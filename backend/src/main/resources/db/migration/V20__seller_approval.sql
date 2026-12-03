@@ -1,0 +1,9 @@
+-- 판매자 입점 심사. 이미 있는 판매자는 승인된 것으로 둔다. 새 가입은 코드에서 PENDING으로 넣는다
+ALTER TABLE seller ADD COLUMN status VARCHAR(10) NOT NULL DEFAULT 'APPROVED'
+    CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED'));
+ALTER TABLE seller ADD COLUMN business_number VARCHAR(10) NOT NULL DEFAULT '';
+ALTER TABLE seller ADD COLUMN representative VARCHAR(50) NOT NULL DEFAULT '';
+ALTER TABLE seller ADD COLUMN phone VARCHAR(20) NOT NULL DEFAULT '';
+ALTER TABLE seller ADD COLUMN reject_reason VARCHAR(200);
+ALTER TABLE seller ADD COLUMN reviewed_by BIGINT REFERENCES member (id);
+ALTER TABLE seller ADD COLUMN reviewed_at TIMESTAMPTZ;

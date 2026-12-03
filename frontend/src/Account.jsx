@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, couponText, dateTime, Pager, POINT_TYPE, Table, usePage, won } from './common.jsx';
+import { api, BusinessFields, couponText, dateTime, Pager, POINT_TYPE, Table, usePage, won } from './common.jsx';
 
 export function Notifications({ token, run, fail, refreshUnread }) {
   const list = usePage('/api/me/notifications', { token, fail });
@@ -209,7 +209,12 @@ export function Login({ run, login }) {
                 <option value="SELLER">판매자</option>
               </select>
             </label>
-            {role === 'SELLER' && <label>가게 이름<input name="storeName" maxLength={100} required /></label>}
+            {role === 'SELLER' && (
+              <>
+                <BusinessFields />
+                <p className="note">관리자가 승인한 뒤에 상품을 등록할 수 있습니다.</p>
+              </>
+            )}
           </>
         )}
         <button className="primary">{signup ? '가입하기' : '로그인'}</button>

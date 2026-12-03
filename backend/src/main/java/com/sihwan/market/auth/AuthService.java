@@ -7,6 +7,7 @@ import com.sihwan.market.auth.AuthDtos.TokenResponse;
 import com.sihwan.market.member.BuyerListMapper;
 import com.sihwan.market.member.Member;
 import com.sihwan.market.member.MemberMapper;
+import com.sihwan.market.seller.SellerService;
 import java.time.Duration;
 import java.time.Instant;
 import org.springframework.dao.DuplicateKeyException;
@@ -30,8 +31,11 @@ public class AuthService {
     private final BuyerListMapper buyerLists;
     private final PasswordEncoder encoder;
     private final JwtEncoder jwtEncoder;
+    private final SellerService sellers;
 
-    public AuthService(MemberMapper members, BuyerListMapper buyerLists, PasswordEncoder encoder, JwtEncoder jwtEncoder) {
+    public AuthService(MemberMapper members, BuyerListMapper buyerLists, PasswordEncoder encoder, JwtEncoder jwtEncoder,
+                       SellerService sellers) {
+        this.sellers = sellers;
         this.members = members;
         this.buyerLists = buyerLists;
         this.encoder = encoder;
@@ -47,7 +51,7 @@ public class AuthService {
         try {
             long memberId = members.insertMember(req.email(), encoder.encode(req.password()), req.name(), req.role());
             if (seller) {
-                members.insertSeller(memberId, req.storeName());
+                sellers.register(memberId, req.storeName(), req.businessNumber(), req.representative(), req.phone());
             }
             return memberId;
         } catch (DuplicateKeyException e) {

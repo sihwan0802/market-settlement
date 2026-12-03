@@ -62,6 +62,18 @@ export function usePage(path, { token, fail }) {
   return { rows, page, setPage, reload: () => setVersion((v) => v + 1) };
 }
 
+/** 판매자 입점 신청 항목. 가입과 재신청에서 같이 쓴다 */
+export function BusinessFields({ defaults = {} }) {
+  return (
+    <>
+      <label>가게 이름<input name="storeName" maxLength={100} defaultValue={defaults.storeName} required /></label>
+      <label>사업자등록번호<input name="businessNumber" inputMode="numeric" pattern="[0-9]{3}-?[0-9]{2}-?[0-9]{5}" maxLength={12} placeholder="000-00-00000" defaultValue={defaults.businessNumber} required /></label>
+      <label>대표자명<input name="representative" maxLength={50} defaultValue={defaults.representative} required /></label>
+      <label>연락처<input name="phone" type="tel" pattern="[0-9\-]{9,20}" maxLength={20} defaultValue={defaults.phone} required /></label>
+    </>
+  );
+}
+
 export function Pager({ rows, page, setPage }) {
   const last = !rows || rows.length < PAGE_SIZE;
   if (page === 0 && last) return null;

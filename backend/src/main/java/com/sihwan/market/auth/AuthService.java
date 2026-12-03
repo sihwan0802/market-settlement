@@ -66,9 +66,7 @@ public class AuthService {
 
     @Transactional
     public void withdraw(long memberId, String password) {
-        // 소셜 계정은 비밀번호가 없어서 로그인 토큰만으로 확인한다
-        Member m = members.findActiveById(memberId).filter(found -> !hasPassword(found))
-                .orElseGet(() -> verifiedMember(memberId, password));
+        Member m = confirmOwner(memberId, password);
         // 미정산 금액과 진행 중 주문을 확인하는 판매자 탈퇴 규칙은 아직 없어서 막아 둔다
         if ("SELLER".equals(m.role()) || "ADMIN".equals(m.role())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "판매자와 관리자는 탈퇴할 수 없습니다");
@@ -81,6 +79,12 @@ public class AuthService {
         buyerLists.deleteWishes(m.id());
         members.deleteOauth(m.id()); // 소셜 계정 연결도 끊는다
         members.withdraw(m.id());
+    }
+
+    /** 되돌리기 어려운 작업 전의 본인 확인. 소셜 계정은 비밀번호가 없어서 로그인 토큰만으로 확인한다. */
+    public Member confirmOwner(long memberId, String password) {
+        return members.findActiveById(memberId).filter(found -> !hasPassword(found))
+                .orElseGet(() -> verifiedMember(memberId, password));
     }
 
     /** 소셜 로그인으로 가입한 계정은 비밀번호 해시가 '!'다. */

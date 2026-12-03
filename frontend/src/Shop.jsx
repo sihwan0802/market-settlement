@@ -413,24 +413,52 @@ export function Cart({ token, run, notify, cart, setCart }) {
 }
 
 const MAX_PHOTOS = 5;
+const MAX_SIDE = 1600;
+
+// 올리기 전에 브라우저에서 줄여 JPEG로 다시 그린다. 위치정보(EXIF)는 따라오지 않고, 사진 방향은 그릴 때 반영된다
+async function shrink(file) {
+  const image = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const scale = Math.min(1, MAX_SIDE / Math.max(image.width, image.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(image.width * scale));
+  canvas.height = Math.max(1, Math.round(image.height * scale));
+  const context = canvas.getContext('2d');
+  context.fillStyle = '#fff'; // JPEG에는 투명이 없다
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  image.close();
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+  if (!blob) throw new Error('사진을 줄이지 못했습니다');
+  return new File([blob], 'photo.jpg', { type: blob.type });
+}
 
 // 사진은 고를 때마다 더해지고, 올리기 전에 한 장씩 뺄 수 있다
 function ReviewForm({ busy, onSubmit, fail }) {
   const [photos, setPhotos] = useState([]); // { file, url }
+  const [shrinking, setShrinking] = useState(false);
   const latest = useRef(photos);
   latest.current = photos;
   useEffect(() => () => latest.current.forEach((p) => URL.revokeObjectURL(p.url)), []); // 폼이 닫힐 때
 
-  const add = (e) => {
+  const add = async (e) => {
     const files = [...e.target.files];
     e.target.value = '';
-    if (files.some((f) => f.size > 2 * 1024 * 1024)) return fail(new Error('사진은 2MB까지 올릴 수 있습니다'));
     if (photos.length + files.length > MAX_PHOTOS) return fail(new Error(`사진은 ${MAX_PHOTOS}장까지 올릴 수 있습니다`));
-    setPhotos([...photos, ...files.map((file) => ({ file, url: URL.createObjectURL(file) }))]);
+    setShrinking(true);
+    try {
+      const small = [];
+      for (const file of files) small.push(await shrink(file)); // 한 장씩: 큰 사진을 한꺼번에 펼치면 메모리가 크게 든다
+      if (small.some((f) => f.size > 2 * 1024 * 1024)) return fail(new Error('줄여도 2MB를 넘는 사진이 있습니다'));
+      setPhotos((current) => [...current, ...small.map((file) => ({ file, url: URL.createObjectURL(file) }))]);
+    } catch {
+      fail(new Error('열 수 없는 사진이 있습니다. JPG·PNG·WEBP 파일을 골라 주세요'));
+    } finally {
+      setShrinking(false);
+    }
   };
   const remove = (photo) => {
     URL.revokeObjectURL(photo.url);
-    setPhotos(photos.filter((p) => p !== photo));
+    setPhotos((current) => current.filter((p) => p !== photo));
   };
   const submit = (e) => {
     e.preventDefault();
@@ -443,8 +471,8 @@ function ReviewForm({ busy, onSubmit, fail }) {
     <form className="stack post-form" onSubmit={submit}>
       <label>평점<select name="rating" defaultValue="5">{[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n}점</option>)}</select></label>
       <label>내용<textarea name="content" maxLength={1000} rows={3} required /></label>
-      <label>사진 (선택, {photos.length}/{MAX_PHOTOS}장, JPG·PNG·WEBP 2MB까지)
-        <input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={photos.length >= MAX_PHOTOS} onChange={add} />
+      <label>사진 (선택, {photos.length}/{MAX_PHOTOS}장, 큰 사진은 자동으로 줄입니다)
+        <input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={shrinking || photos.length >= MAX_PHOTOS} onChange={add} />
       </label>
       {photos.length > 0 && (
         <ul className="thumbs">
@@ -456,7 +484,7 @@ function ReviewForm({ busy, onSubmit, fail }) {
           ))}
         </ul>
       )}
-      <button className="primary" disabled={busy}>등록</button>
+      <button className="primary" disabled={busy || shrinking}>{shrinking ? '사진 줄이는 중…' : '등록'}</button>
     </form>
   );
 }

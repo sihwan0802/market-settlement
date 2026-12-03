@@ -1,7 +1,71 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { api, couponText, dateTime, DELIVERY_STATUS, ORDER_STATUS, Pager, SETTLEMENT_STATUS, Table, usePage, won } from './common.jsx';
 
 const REFUND_STATUS = { REQUESTED: '처리중', COMPLETED: '완료', FAILED: '실패' };
+
+const SELLER_STATUS = { PENDING: '심사 대기', APPROVED: '승인', REJECTED: '반려' };
+
+export function AdminSellers({ token, run, fail, notify }) {
+  const [status, setStatus] = useState('PENDING');
+  const list = usePage(`/api/admin/sellers?status=${status}`, { token, fail });
+  const [rejecting, setRejecting] = useState(null);
+
+  const send = (id, action, body, done) => run(async () => {
+    await api(`/api/admin/sellers/${id}/${action}`, { method: 'POST', token, body });
+    setRejecting(null);
+    list.reload();
+    notify(done);
+  });
+  const reject = (e) => {
+    e.preventDefault();
+    send(rejecting, 'reject', Object.fromEntries(new FormData(e.target)), '반려했습니다.');
+  };
+
+  return (
+    <section>
+      <h2>입점 심사</h2>
+      <label>상태
+        <select value={status} onChange={(e) => { setStatus(e.target.value); list.setPage(0); setRejecting(null); }}>
+          {Object.entries(SELLER_STATUS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </label>
+      <Table head={['가게', '사업자번호', '대표자', '연락처', '이메일', '신청일', '']} rows={list.rows} empty="신청이 없습니다.">
+        {(s) => (
+          <Fragment key={s.id}>
+            <tr>
+              <td>{s.storeName}</td>
+              <td>{s.businessNumber}</td>
+              <td>{s.representative}</td>
+              <td>{s.phone}</td>
+              <td>{s.email}</td>
+              <td>{dateTime(s.createdAt)}</td>
+              <td className="actions">
+                {s.status === 'PENDING' && (
+                  <>
+                    <button onClick={() => send(s.id, 'approve', undefined, '승인했습니다.')}>승인</button>
+                    <button onClick={() => setRejecting(rejecting === s.id ? null : s.id)} aria-expanded={rejecting === s.id}>반려</button>
+                  </>
+                )}
+                {s.status === 'REJECTED' && s.rejectReason}
+              </td>
+            </tr>
+            {rejecting === s.id && (
+              <tr>
+                <td colSpan={7}>
+                  <form className="stack" onSubmit={reject}>
+                    <label>반려 사유 (판매자에게 보입니다)<textarea name="reason" maxLength={200} rows={3} required autoFocus /></label>
+                    <button className="primary">반려하기</button>
+                  </form>
+                </td>
+              </tr>
+            )}
+          </Fragment>
+        )}
+      </Table>
+      <Pager {...list} />
+    </section>
+  );
+}
 
 export function AdminCoupons({ token, run, fail, notify }) {
   const [rows, setRows] = useState(null);

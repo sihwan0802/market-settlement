@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, CATEGORY, dateTime, DELIVERY_STATUS, ORDER_STATUS, Pager, PRODUCT_STATUS, RETURN_REASON, RETURN_STATUS, RETURN_TYPE, SETTLEMENT_STATUS, Table, usePage, won } from './common.jsx';
+import { api, BusinessFields, CATEGORY, dateTime, DELIVERY_STATUS, ORDER_STATUS, Pager, PRODUCT_STATUS, RETURN_REASON, RETURN_STATUS, RETURN_TYPE, SETTLEMENT_STATUS, Table, usePage, won } from './common.jsx';
 
 function ShippingPolicy({ token, run, fail, notify }) {
   const [policy, setPolicy] = useState(null);
@@ -75,7 +75,44 @@ function Options({ product, token, run, fail, notify, onClose }) {
   );
 }
 
-export function SellerProducts({ token, run, fail, notify }) {
+// 입점 승인 전에는 상품 관리 대신 신청 상태를 보여준다
+export function SellerProducts(props) {
+  const { token, run, fail, notify } = props;
+  const [application, setApplication] = useState(null);
+  const load = () => api('/api/seller/application', { token }).then(setApplication).catch(fail);
+  useEffect(() => { load(); }, [token]);
+
+  const resubmit = (e) => {
+    e.preventDefault();
+    const body = Object.fromEntries(new FormData(e.target));
+    run(async () => {
+      await api('/api/seller/application', { method: 'PUT', token, body });
+      await load();
+      notify('다시 신청했습니다.');
+    });
+  };
+
+  if (!application) return null;
+  if (application.status === 'APPROVED') return <ProductManager {...props} />;
+  return (
+    <section>
+      <h2>입점 신청</h2>
+      {application.status === 'PENDING' ? (
+        <p>심사 중입니다. 승인되면 알림으로 알려 드리고, 그때부터 상품을 등록할 수 있습니다.</p>
+      ) : (
+        <>
+          <p>반려되었습니다. 사유: {application.rejectReason}</p>
+          <form className="stack" onSubmit={resubmit}>
+            <BusinessFields defaults={application} />
+            <button className="primary">다시 신청</button>
+          </form>
+        </>
+      )}
+    </section>
+  );
+}
+
+function ProductManager({ token, run, fail, notify }) {
   const list = usePage('/api/seller/products', { token, fail });
   const [editing, setEditing] = useState(null);
   const [removing, setRemoving] = useState(null);

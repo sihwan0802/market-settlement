@@ -13,7 +13,8 @@ public final class AuthDtos {
             @NotBlank @Size(min = 8, max = 72) String password,
             @NotBlank @Size(max = 50) String name,
             @NotBlank @Pattern(regexp = "BUYER|SELLER", message = "role은 BUYER 또는 SELLER") String role,
-            @Size(max = 100) String storeName) {}
+            @Size(max = 100) String storeName,
+            String businessNumber, String representative, String phone) {} // 뒤의 셋은 판매자만, SellerService에서 확인
 
     public record LoginRequest(@NotBlank String email, @NotBlank String password) {}
 

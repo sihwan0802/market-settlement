@@ -2,6 +2,7 @@ package com.sihwan.market.product;
 
 import com.sihwan.market.product.ProductDtos.CreateRequest;
 import com.sihwan.market.product.ProductDtos.UpdateRequest;
+import com.sihwan.market.seller.SellerMapper;
 import java.util.List;
 import java.util.Objects;
 import org.springframework.dao.DuplicateKeyException;
@@ -18,9 +19,11 @@ public class ProductService {
 
     private final StockReservation reservation;
     private final ProductOptionMapper options;
+    private final SellerMapper sellers;
 
     public ProductService(ProductMapper products, ProductCache cache, StockReservation reservation,
-                          ProductOptionMapper options) {
+                          ProductOptionMapper options, SellerMapper sellers) {
+        this.sellers = sellers;
         this.options = options;
         this.reservation = reservation;
         this.products = products;
@@ -30,6 +33,9 @@ public class ProductService {
     @Transactional
     public long create(long memberId, CreateRequest req) {
         long sellerId = sellerId(memberId);
+        if (!sellers.isApproved(sellerId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "입점 승인 후에 상품을 등록할 수 있습니다");
+        }
         long id = products.insertProduct(sellerId, req.name(), req.price(), req.flashSale(),
                 req.description(), req.imageUrl(), req.category());
         products.insertInventory(id, req.stock());

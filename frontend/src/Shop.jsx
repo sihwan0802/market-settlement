@@ -81,6 +81,7 @@ function ProductGrid({ rows }) {
             <span>{p.name}</span>
             <strong>{won(p.price)}</strong>
           </a>
+          <span className="card-no" aria-hidden="true">No.{String(p.id).padStart(4, '0')}</span>
         </li>
       ))}
     </ul>
@@ -519,7 +520,7 @@ export function Orders({ token, run, fail, notify }) {
         <div className="order" key={o.id}>
           <div className="order-head">
             <span>주문번호 {o.id} · {dateTime(o.orderedAt)}</span>
-            <strong>{ORDER_STATUS[o.status] ?? o.status}</strong>
+            <strong className={`stamp stamp-${o.status}`}>{ORDER_STATUS[o.status] ?? o.status}</strong>
           </div>
           <table>
             <tbody>

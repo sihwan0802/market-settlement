@@ -1,9 +1,12 @@
 package com.sihwan.market.review;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -15,6 +18,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import tools.jackson.databind.ObjectMapper;
@@ -86,6 +90,39 @@ class ReviewQuestionTest {
         expect(delete(url), login("BUYER"), "", 404);
         expect(delete(url), buyer, "", 204);
         mvc.perform(get("/api/products/" + product + "/reviews")).andExpect(jsonPath("$.count").value(0));
+
+        // 사진은 5장까지, 진짜 이미지만. 하나라도 틀리면 리뷰도 남지 않는다
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 1};
+        writeWithPhotos(url, buyer, 400, png, png, png, png, png, png);
+        writeWithPhotos(url, buyer, 400, png, "<svg/>".getBytes());
+        mvc.perform(get("/api/products/" + product + "/reviews")).andExpect(jsonPath("$.count").value(0));
+        writeWithPhotos(url, buyer, 201, png, png, png, png, png);
+
+        String list = mvc.perform(get("/api/products/" + product + "/reviews")).andReturn().getResponse().getContentAsString();
+        String[] ids = json.readTree(list).get("reviews").get(0).get("photoIds").asString().split(",");
+        assertEquals(5, ids.length);
+        mvc.perform(get("/api/review-images/" + ids[0])).andExpect(status().isOk()).andExpect(content().bytes(png));
+        mvc.perform(get("/api/products?sort=RATING&q=p&seller=" + sellerOf(product)))
+                .andExpect(jsonPath("$[0].rating").value(5.0))
+                .andExpect(jsonPath("$[0].reviewCount").value(1));
+        mvc.perform(get("/api/products/" + product + "/reviews?sort=RATING_LOW&photoOnly=true"))
+                .andExpect(jsonPath("$.reviews.length()").value(1));
+        mvc.perform(get("/api/products/" + product + "/reviews?sort=NOPE")).andExpect(status().isBadRequest());
+        expect(delete(url), buyer, "", 204);
+        mvc.perform(get("/api/review-images/" + ids[0])).andExpect(status().isNotFound());
+    }
+
+    private long sellerOf(long product) {
+        return jdbc.queryForObject("SELECT seller_id FROM product WHERE id = ?", Long.class, product);
+    }
+
+    private void writeWithPhotos(String url, String token, int expected, byte[]... photos) throws Exception {
+        var request = multipart(url);
+        for (byte[] photo : photos) {
+            request.file(new MockMultipartFile("photos", "a.png", "image/png", photo));
+        }
+        mvc.perform(request.param("rating", "5").param("content", "사진 리뷰").header("Authorization", token))
+                .andExpect(status().is(expected));
     }
 
     @Test

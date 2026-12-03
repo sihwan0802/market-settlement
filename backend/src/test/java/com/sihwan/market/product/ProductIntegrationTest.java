@@ -24,6 +24,7 @@ class ProductIntegrationTest {
 
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     private String signupAndLogin(String role) throws Exception {
         String email = UUID.randomUUID() + "@test.com";
@@ -160,6 +161,22 @@ class ProductIntegrationTest {
         mvc.perform(get("/api/products").param("q", key).param("minPrice", "2000").param("maxPrice", "2500"))
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].category").value("LIVING"));
+        // 인기순은 결제된 수량, 평점순은 리뷰 평균. 가장 먼저 만든 상품(3000원)에 몰아주면 앞으로 온다
+        String buyer = signupAndLogin("BUYER");
+        long first = jdbc.queryForObject("SELECT min(id) FROM product WHERE name = ?", Long.class, key);
+        String order = mvc.perform(post("/api/orders").header("Authorization", buyer).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"items\":[{\"productId\":%d,\"quantity\":1}]}".formatted(first)))
+                .andReturn().getResponse().getContentAsString();
+        long orderId = json.readTree(order).get("id").asLong();
+        jdbc.update("UPDATE orders SET status = 'PAID' WHERE id = ?", orderId);
+        jdbc.update("INSERT INTO review (order_item_id, product_id, member_id, rating, content) "
+                + "SELECT oi.id, oi.product_id, o.buyer_id, 5, 'x' FROM order_item oi JOIN orders o ON o.id = oi.order_id "
+                + "WHERE o.id = ?", orderId);
+        for (String sort : new String[] {"POPULAR", "RATING", "REVIEWS"}) {
+            mvc.perform(get("/api/products").param("q", key).param("sort", sort))
+                    .andExpect(jsonPath("$[0].id").value(first));
+        }
+
         mvc.perform(get("/api/products").param("sort", "price; DROP TABLE product"))
                 .andExpect(status().isBadRequest());
         mvc.perform(post("/api/products").header("Authorization", seller).contentType(MediaType.APPLICATION_JSON)

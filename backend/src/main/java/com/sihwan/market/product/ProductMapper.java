@@ -13,7 +13,14 @@ public interface ProductMapper {
     String COLUMNS = "p.id, p.seller_id, p.name, p.price, p.status, p.flash_sale, "
             // 옵션이 있으면 옵션 재고의 합, 없으면 상품 재고
             + "COALESCE((SELECT sum(po.stock) FROM product_option po WHERE po.product_id = p.id AND po.active), i.stock)::int AS stock, "
-            + "p.description, p.image_url, s.store_name, p.category";
+            + "p.description, p.image_url, s.store_name, p.category, "
+            // ponytail: 볼 때마다 집계한다. 상품과 리뷰가 많아지면 상품에 평점·건수·판매량을 저장
+            + "(SELECT COALESCE(round(avg(rv.rating), 1), 0)::float8 FROM review rv WHERE rv.product_id = p.id) AS rating, "
+            + "(SELECT count(*) FROM review rv WHERE rv.product_id = p.id) AS review_count";
+    // 인기는 결제된 수량. 취소한 주문과 환불한 항목은 뺀다
+    String SOLD = "(SELECT COALESCE(sum(oi.quantity), 0) FROM order_item oi JOIN orders o ON o.id = oi.order_id "
+            + "WHERE oi.product_id = p.id AND o.status IN ('PAID', 'PARTIAL_REFUNDED') "
+            + "AND NOT EXISTS (SELECT 1 FROM refund rf WHERE rf.order_item_id = oi.id AND rf.status = 'COMPLETED'))";
     String FROM = " FROM product p JOIN inventory i ON i.product_id = p.id JOIN seller s ON s.id = p.seller_id ";
 
     @Select("SELECT id FROM seller WHERE member_id = #{memberId}")
@@ -42,6 +49,9 @@ public interface ProductMapper {
             + "<if test='minPrice != null'>AND p.price &gt;= #{minPrice} </if>"
             + "<if test='maxPrice != null'>AND p.price &lt;= #{maxPrice} </if>"
             + "ORDER BY <choose>"
+            + "<when test='sort.name() == \"POPULAR\"'>" + SOLD + " DESC, </when>"
+            + "<when test='sort.name() == \"RATING\"'>rating DESC, review_count DESC, </when>"
+            + "<when test='sort.name() == \"REVIEWS\"'>review_count DESC, </when>"
             + "<when test='sort.name() == \"PRICE_ASC\"'>p.price, </when>"
             + "<when test='sort.name() == \"PRICE_DESC\"'>p.price DESC, </when>"
             + "</choose> p.id DESC LIMIT #{size} OFFSET #{offset}</script>")

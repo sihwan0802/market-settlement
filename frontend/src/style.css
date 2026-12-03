@@ -76,6 +76,10 @@ label.check { display: inline-flex; flex-direction: row; align-items: center; ga
 .posts li p { margin: 4px 0; }
 .posts .answer { padding-left: 14px; border-left: 2px solid var(--ink); }
 .post-form { margin-top: 12px; white-space: normal; }
+.thumbs { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 8px 0 0; padding: 0; white-space: normal; }
+.thumbs li { position: relative; padding: 0; border: 0; }
+.thumbs img { display: block; width: 72px; height: 72px; object-fit: cover; background: var(--soft); }
+.thumbs button { position: absolute; top: 0; right: 0; padding: 0 7px; line-height: 1.5; }
 .categories { display: flex; flex-wrap: wrap; gap: 6px 20px; margin-bottom: 16px; }
 .categories a { color: var(--sub); }
 .categories a[aria-current] { color: var(--ink); font-weight: 600; }
@@ -98,6 +102,7 @@ label.check { display: inline-flex; flex-direction: row; align-items: center; ga
 .store:hover { color: var(--ink); text-decoration: underline; }
 .card-text { display: flex; flex-direction: column; align-self: stretch; }
 .card-text strong { align-self: flex-end; font-size: 1.1rem; font-weight: 700; }
+.card-text .rating { align-self: flex-end; color: var(--sub); font-size: 0.8rem; }
 
 .detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; margin-top: 20px; align-items: start; }
 .detail h2 { font-size: 1.5rem; margin: 6px 0 4px; }

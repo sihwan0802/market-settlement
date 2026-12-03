@@ -20,7 +20,7 @@ public final class AuthDtos {
     public record PasswordChangeRequest(@NotBlank String currentPassword,
                                         @NotBlank @Size(min = 8, max = 72) String newPassword) {}
 
-    public record WithdrawRequest(@NotBlank String password) {}
+    public record WithdrawRequest(String password) {} // 비밀번호가 없는 소셜 계정은 비워 보낸다
 
     public record TokenRequest(@NotBlank String token) {}
 

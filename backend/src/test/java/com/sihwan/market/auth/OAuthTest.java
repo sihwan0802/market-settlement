@@ -1,0 +1,122 @@
+package com.sihwan.market.auth;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import jakarta.servlet.http.Cookie;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import tools.jackson.databind.ObjectMapper;
+
+/** 소셜 로그인: 카카오·구글과의 통신은 가짜로 두고 우리 쪽 흐름(상태 확인, 가입, 계정 연결, 일회용 코드)을 본다. */
+@SpringBootTest
+@Import(com.sihwan.market.TestcontainersConfig.class)
+@AutoConfigureMockMvc
+class OAuthTest {
+
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper json;
+    @Autowired JdbcTemplate jdbc;
+    @MockitoBean OAuthClient client;
+
+    private void enableBoth() {
+        when(client.enabled()).thenReturn(List.of("GOOGLE", "KAKAO"));
+        when(client.isEnabled(anyString())).thenAnswer(i -> List.of("GOOGLE", "KAKAO").contains(i.getArgument(0)));
+        when(client.authorizeUrl(anyString(), anyString())).thenAnswer(i -> "https://provider.test/auth?state=" + i.getArgument(1));
+    }
+
+    // login으로 상태 쿠키를 받고, 그 쿠키와 같은 state로 콜백을 부른다. 리다이렉트 주소를 돌려준다
+    private String loginAndCallback(String provider) throws Exception {
+        MvcResult start = mvc.perform(get("/api/auth/oauth/%s/login".formatted(provider))).andExpect(status().isFound()).andReturn();
+        String state = start.getResponse().getRedirectedUrl().split("state=")[1];
+        Cookie cookie = start.getResponse().getCookie("oauth_state");
+        assertNotNull(cookie);
+        assertEquals(state, cookie.getValue());
+        return mvc.perform(get("/api/auth/oauth/%s/callback".formatted(provider)).param("code", "c").param("state", state)
+                .cookie(new Cookie("oauth_state", state))).andExpect(status().isFound()).andReturn().getResponse().getRedirectedUrl();
+    }
+
+    private String exchange(String oneTime, int expected) throws Exception {
+        return mvc.perform(post("/api/auth/oauth/exchange").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"%s\"}".formatted(oneTime))).andExpect(status().is(expected))
+                .andReturn().getResponse().getContentAsString();
+    }
+
+    @Test
+    void first_login_signs_up_a_verified_buyer_and_the_code_works_once() throws Exception {
+        enableBoth();
+        String id = "g-" + UUID.randomUUID();
+        when(client.fetchProfile(eq("GOOGLE"), anyString()))
+                .thenReturn(new OAuthClient.Profile(id, id + "@gmail.test", "홍길동"));
+
+        assertEquals("[\"GOOGLE\",\"KAKAO\"]", mvc.perform(get("/api/auth/oauth/providers")).andReturn().getResponse().getContentAsString());
+
+        String redirect = loginAndCallback("google");
+        assertTrue(redirect.contains("/#oauth/"), redirect);
+        String oneTime = redirect.substring(redirect.indexOf("/#oauth/") + "/#oauth/".length());
+
+        String token = json.readTree(exchange(oneTime, 200)).get("accessToken").asString();
+        exchange(oneTime, 400); // 두 번은 안 된다
+        var me = json.readTree(mvc.perform(get("/api/me").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertEquals("BUYER", me.get("role").asString());
+        assertEquals(true, me.get("emailVerified").asBoolean());
+
+        // 같은 소셜 계정으로 다시 오면 새로 만들지 않고 같은 회원이다
+        loginAndCallback("google");
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM member_oauth WHERE provider_user_id = ?", Long.class, id));
+        // 소셜 계정은 비밀번호로 로그인할 수 없다
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"%s@gmail.test\",\"password\":\"!\"}".formatted(id))).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void wrong_state_is_rejected_and_same_email_account_is_not_merged() throws Exception {
+        enableBoth();
+        mvc.perform(get("/api/auth/oauth/google/callback").param("code", "c").param("state", "forged")
+                        .cookie(new Cookie("oauth_state", "other")))
+                .andExpect(status().isFound());
+        String forged = mvc.perform(get("/api/auth/oauth/google/callback").param("code", "c").param("state", "forged"))
+                .andReturn().getResponse().getRedirectedUrl();
+        assertTrue(forged.contains("/#oauth-failed/"), forged);
+
+        String email = UUID.randomUUID() + "@test.com";
+        mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"email\":\"%s\",\"password\":\"password123\",\"name\":\"t\",\"role\":\"BUYER\"}".formatted(email)))
+                .andExpect(status().isCreated());
+        when(client.fetchProfile(eq("GOOGLE"), anyString()))
+                .thenReturn(new OAuthClient.Profile("g-" + UUID.randomUUID(), email, "남"));
+        String redirect = loginAndCallback("google");
+        assertTrue(redirect.contains("/#oauth-failed/"), redirect);
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM member_oauth o JOIN member m ON m.id = o.member_id WHERE m.email = ?",
+                Long.class, email));
+    }
+
+    @Test
+    void kakao_without_a_verified_email_gets_a_placeholder_email() throws Exception {
+        enableBoth();
+        String id = String.valueOf(System.nanoTime());
+        when(client.fetchProfile(eq("KAKAO"), anyString())).thenReturn(new OAuthClient.Profile(id, null, null));
+        assertTrue(loginAndCallback("kakao").contains("/#oauth/"));
+        assertEquals("kakao-" + id + "@oauth.invalid",
+                jdbc.queryForObject("SELECT m.email FROM member m JOIN member_oauth o ON o.member_id = m.id WHERE o.provider_user_id = ?",
+                        String.class, id));
+    }
+}

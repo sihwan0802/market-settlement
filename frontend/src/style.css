@@ -23,6 +23,10 @@ nav a:hover, nav a[aria-current] { color: var(--ink); }
 .bar .search input:focus { outline: 0; border-bottom-color: var(--ink); }
 .account { display: flex; gap: 18px; white-space: nowrap; align-items: center; font-size: 0.93rem; }
 .cart-link { font-weight: 700; }
+.social { margin-top: 14px; }
+.button { display: block; text-align: center; padding: 10px; border-radius: 6px; font-weight: 700; text-decoration: none; }
+.social-kakao { background: #fee500; color: #191919; }
+.social-google { background: #fff; color: #333; border: 1px solid #ccc; }
 .badge { background: #e5484d; color: #fff; border-radius: 10px; padding: 1px 6px; margin-left: 4px; font-size: 0.75rem; }
 .posts li.unread button.link { font-weight: 700; }
 .posts li.read button.link { color: #777; }

@@ -77,6 +77,7 @@ public class AuthService {
         members.eraseShipping(m.id());
         buyerLists.deleteAddresses(m.id());
         buyerLists.deleteWishes(m.id());
+        members.deleteOauth(m.id()); // 소셜 계정 연결도 끊는다
         members.withdraw(m.id());
     }
 
@@ -90,6 +91,10 @@ public class AuthService {
         Member m = members.findByEmail(req.email())
                 .filter(found -> encoder.matches(req.password(), found.passwordHash()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다"));
+        return tokenFor(m);
+    }
+
+    public TokenResponse tokenFor(Member m) {
         Instant now = Instant.now();
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .subject(String.valueOf(m.id()))

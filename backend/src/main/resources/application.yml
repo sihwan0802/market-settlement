@@ -7,9 +7,9 @@ spring:
     password: ${DB_PASSWORD:market}
   servlet:
     multipart:
-      # 상품 사진 2MB 제한. 요청에는 여유를 둔다
+      # 사진 한 장 2MB. 리뷰는 한 번에 5장까지라 요청에는 여유를 둔다
       max-file-size: 2MB
-      max-request-size: 3MB
+      max-request-size: 11MB
   data:
     redis:
       host: ${REDIS_HOST:localhost}

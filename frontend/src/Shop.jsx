@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import * as PortOne from '@portone/browser-sdk/v2';
 import { Feedback } from './Feedback.jsx';
 import { api, CATEGORY, couponText, dateTime, DELIVERY_STATUS, ORDER_STATUS, Pager, PRODUCT_STATUS, RETURN_REASON, RETURN_STATUS, RETURN_TYPE, shippingText, Table, usePage, won } from './common.jsx';
@@ -80,6 +80,7 @@ function ProductGrid({ rows }) {
           <a className="card-text" href={`#product/${p.id}`}>
             <span>{p.name}</span>
             <strong>{won(p.price)}</strong>
+            {p.reviewCount > 0 && <small className="rating">★ {p.rating.toFixed(1)} ({p.reviewCount})</small>}
           </a>
           <span className="card-no" aria-hidden="true">No.{String(p.id).padStart(4, '0')}</span>
         </li>
@@ -138,6 +139,9 @@ export function Products({ q = '', seller, category, fail }) {
         </form>
         <select value={filter.sort} aria-label="정렬" onChange={(e) => change({ sort: e.target.value })}>
           <option value="LATEST">최신순</option>
+          <option value="POPULAR">인기순</option>
+          <option value="RATING">평점 높은순</option>
+          <option value="REVIEWS">리뷰 많은순</option>
           <option value="PRICE_ASC">낮은 가격순</option>
           <option value="PRICE_DESC">높은 가격순</option>
         </select>
@@ -408,6 +412,55 @@ export function Cart({ token, run, notify, cart, setCart }) {
   );
 }
 
+const MAX_PHOTOS = 5;
+
+// 사진은 고를 때마다 더해지고, 올리기 전에 한 장씩 뺄 수 있다
+function ReviewForm({ busy, onSubmit, fail }) {
+  const [photos, setPhotos] = useState([]); // { file, url }
+  const latest = useRef(photos);
+  latest.current = photos;
+  useEffect(() => () => latest.current.forEach((p) => URL.revokeObjectURL(p.url)), []); // 폼이 닫힐 때
+
+  const add = (e) => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    if (files.some((f) => f.size > 2 * 1024 * 1024)) return fail(new Error('사진은 2MB까지 올릴 수 있습니다'));
+    if (photos.length + files.length > MAX_PHOTOS) return fail(new Error(`사진은 ${MAX_PHOTOS}장까지 올릴 수 있습니다`));
+    setPhotos([...photos, ...files.map((file) => ({ file, url: URL.createObjectURL(file) }))]);
+  };
+  const remove = (photo) => {
+    URL.revokeObjectURL(photo.url);
+    setPhotos(photos.filter((p) => p !== photo));
+  };
+  const submit = (e) => {
+    e.preventDefault();
+    const body = new FormData(e.target);
+    photos.forEach((p) => body.append('photos', p.file));
+    onSubmit(body);
+  };
+
+  return (
+    <form className="stack post-form" onSubmit={submit}>
+      <label>평점<select name="rating" defaultValue="5">{[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n}점</option>)}</select></label>
+      <label>내용<textarea name="content" maxLength={1000} rows={3} required /></label>
+      <label>사진 (선택, {photos.length}/{MAX_PHOTOS}장, JPG·PNG·WEBP 2MB까지)
+        <input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={photos.length >= MAX_PHOTOS} onChange={add} />
+      </label>
+      {photos.length > 0 && (
+        <ul className="thumbs">
+          {photos.map((p, n) => (
+            <li key={p.url}>
+              <img src={p.url} alt={`고른 사진 ${n + 1}`} />
+              <button type="button" aria-label={`사진 ${n + 1} 빼기`} onClick={() => remove(p)}>×</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <button className="primary" disabled={busy}>등록</button>
+    </form>
+  );
+}
+
 function ReturnForm({ busy, onSubmit }) {
   const [reason, setReason] = useState('CHANGE_OF_MIND');
   return (
@@ -476,15 +529,12 @@ export function Orders({ token, run, fail, notify }) {
     notify('수령확인했습니다.');
   });
 
-  const writeReview = (e, orderId, itemId) => {
-    e.preventDefault();
-    const f = Object.fromEntries(new FormData(e.target));
-    act(async () => {
-      await api(`/api/orders/${orderId}/items/${itemId}/review`, { method: 'POST', token, body: { ...f, rating: Number(f.rating) } });
-      setReviewing(null);
-      notify('리뷰를 등록했습니다.');
-    });
-  };
+  // 실패하면 쓰던 내용과 고른 사진이 남는다
+  const writeReview = (body, orderId, itemId) => act(async () => {
+    await api(`/api/orders/${orderId}/items/${itemId}/review`, { method: 'POST', token, body });
+    setReviewing(null);
+    notify('리뷰를 등록했습니다.');
+  });
 
   const removeReview = (orderId, itemId) => act(async () => {
     await api(`/api/orders/${orderId}/items/${itemId}/review`, { method: 'DELETE', token });
@@ -565,11 +615,7 @@ export function Orders({ token, run, fail, notify }) {
                 {reviewing === i.id && !i.reviewed && (
                   <tr>
                     <td colSpan={5}>
-                      <form className="stack post-form" onSubmit={(e) => writeReview(e, o.id, i.id)}>
-                        <label>평점<select name="rating" defaultValue="5">{[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n}점</option>)}</select></label>
-                        <label>내용<textarea name="content" maxLength={1000} rows={3} required /></label>
-                        <button className="primary" disabled={busy}>등록</button>
-                      </form>
+                      <ReviewForm busy={busy} fail={fail} onSubmit={(body) => writeReview(body, o.id, i.id)} />
                     </td>
                   </tr>
                 )}

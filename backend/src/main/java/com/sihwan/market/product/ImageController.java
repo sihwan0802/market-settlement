@@ -63,7 +63,7 @@ public class ImageController {
     }
 
     // 파일 이름이나 요청의 Content-Type은 믿지 않고 첫 바이트로 판단한다. SVG는 스크립트를 담을 수 있어 받지 않는다
-    private static String sniff(byte[] d) {
+    public static String sniff(byte[] d) {
         if (startsWith(d, 0, 0xFF, 0xD8, 0xFF)) {
             return "image/jpeg";
         }

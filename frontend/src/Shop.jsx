@@ -552,7 +552,7 @@ export function Orders({ token, run, fail, notify }) {
     notify('주문을 취소했습니다.');
   });
 
-  const receive = (orderId, itemId) => act(async () => {
+  const receive = (orderId, itemId) => window.confirm('상품을 받으셨나요? 수령확인은 되돌릴 수 없습니다.') && act(async () => {
     await api(`/api/orders/${orderId}/items/${itemId}/receive`, { method: 'POST', token });
     notify('수령확인했습니다.');
   });
@@ -564,7 +564,7 @@ export function Orders({ token, run, fail, notify }) {
     notify('리뷰를 등록했습니다.');
   });
 
-  const removeReview = (orderId, itemId) => act(async () => {
+  const removeReview = (orderId, itemId) => window.confirm('리뷰를 삭제할까요? 사진도 함께 지워집니다.') && act(async () => {
     await api(`/api/orders/${orderId}/items/${itemId}/review`, { method: 'DELETE', token });
     notify('리뷰를 삭제했습니다.');
   });
@@ -581,7 +581,7 @@ export function Orders({ token, run, fail, notify }) {
     });
   };
 
-  const cancelReturn = (orderId, itemId) => act(async () => {
+  const cancelReturn = (orderId, itemId) => window.confirm('반품·교환 신청을 취소할까요?') && act(async () => {
     await api(`/api/orders/${orderId}/items/${itemId}/return`, { method: 'DELETE', token });
     notify('신청을 취소했습니다.');
   });

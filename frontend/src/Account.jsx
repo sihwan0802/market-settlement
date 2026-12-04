@@ -236,7 +236,7 @@ function Addresses({ token, run, fail }) {
   const load = () => api('/api/me/addresses', { token }).then(setRows).catch(fail);
   useEffect(() => { load(); }, [token]);
 
-  const remove = (id) => run(async () => {
+  const remove = (id) => window.confirm('이 배송지를 삭제할까요?') && run(async () => {
     await api(`/api/me/addresses/${id}`, { method: 'DELETE', token });
     await load();
   });
@@ -336,6 +336,7 @@ export function MyPage({ token, role, run, fail, notify, login }) {
   const withdraw = (e) => {
     e.preventDefault();
     const password = new FormData(e.target).get('password');
+    if (!window.confirm('정말 탈퇴할까요? 탈퇴하면 되돌릴 수 없습니다.')) return;
     run(async () => {
       await api('/api/me/withdraw', { method: 'POST', token, body: { password } });
       login(null);

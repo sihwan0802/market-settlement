@@ -251,6 +251,7 @@ export function SellerSales({ token, run, fail, notify }) {
   const ship = (e, itemId) => {
     e.preventDefault();
     const trackingNo = new FormData(e.target).get('trackingNo') || null;
+    if (!window.confirm(`발송 처리할까요? ${trackingNo ? `송장번호 ${trackingNo}` : '송장번호 없이 처리합니다.'}`)) return;
     run(async () => {
       await api(`/api/seller/orders/items/${itemId}/ship`, { method: 'POST', token, body: { trackingNo } });
       list.reload();
@@ -302,11 +303,14 @@ export function SellerReturns({ token, run, fail, notify }) {
   const complete = (e, r) => {
     e.preventDefault();
     const trackingNo = new FormData(e.target).get('trackingNo') || null;
+    if (!window.confirm(r.type === 'RETURN' ? '상품을 회수하셨나요? 환불은 되돌릴 수 없습니다.' : '상품을 회수하셨나요? 재발송 처리합니다.')) return;
     act(`${r.id}/complete`, { trackingNo }, r.type === 'RETURN' ? '환불했습니다.' : '재발송 처리했습니다.');
   };
   const reject = (e, id) => {
     e.preventDefault();
-    act(`${id}/reject`, Object.fromEntries(new FormData(e.target)), '신청을 거절했습니다.');
+    const body = Object.fromEntries(new FormData(e.target));
+    if (!window.confirm('이 신청을 거절할까요?')) return;
+    act(`${id}/reject`, body, '신청을 거절했습니다.');
   };
 
   return (

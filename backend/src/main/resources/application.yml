@@ -1,3 +1,6 @@
+server:
+  # Caddy 뒤에서 X-Forwarded-For의 실제 접속자 IP를 쓴다 (요청 제한이 IP별로 걸리도록)
+  forward-headers-strategy: native
 spring:
   application:
     name: market

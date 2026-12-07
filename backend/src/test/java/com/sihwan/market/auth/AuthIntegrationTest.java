@@ -108,6 +108,20 @@ class AuthIntegrationTest {
     }
 
     @Test
+    void password_change_rejects_tokens_issued_before_but_not_after() throws Exception {
+        String email = UUID.randomUUID() + "@test.com";
+        send("/api/auth/signup", signupBody(email, "BUYER", null), 201);
+        String before = login(email, "password123");
+        mvc.perform(get("/api/me").header("Authorization", "Bearer " + before)).andExpect(status().isOk());
+
+        call(put("/api/me/password"), before, "{\"currentPassword\":\"password123\",\"newPassword\":\"newpassword1\"}", 204);
+
+        mvc.perform(get("/api/me").header("Authorization", "Bearer " + before)).andExpect(status().isUnauthorized());
+        String after = login(email, "newpassword1");
+        mvc.perform(get("/api/me").header("Authorization", "Bearer " + after)).andExpect(status().isOk());
+    }
+
+    @Test
     void withdrawn_buyer_cannot_login_but_orders_and_row_remain() throws Exception {
         String email = UUID.randomUUID() + "@test.com";
         send("/api/auth/signup", signupBody(email, "BUYER", null), 201);
@@ -120,7 +134,7 @@ class AuthIntegrationTest {
         call(post("/api/me/withdraw"), token, "{\"password\":\"password123\"}", 204);
 
         send("/api/auth/login", "{\"email\":\"%s\",\"password\":\"password123\"}".formatted(email), 401);
-        call(post("/api/me/withdraw"), token, "{\"password\":\"password123\"}", 403);   // 이미 탈퇴
+        mvc.perform(get("/api/me").header("Authorization", "Bearer " + token)).andExpect(status().isUnauthorized()); // 탈퇴 전 토큰
         assertEquals(id, jdbc.queryForObject("SELECT buyer_id FROM orders WHERE id = ?", Long.class, order));
         assertEquals("탈퇴회원", jdbc.queryForObject("SELECT name FROM member WHERE id = ?", String.class, id));
         send("/api/auth/signup", signupBody(email, "BUYER", null), 201);                  // 같은 이메일로 다시 가입 가능

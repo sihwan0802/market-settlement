@@ -118,6 +118,7 @@ public class AuthService {
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .subject(String.valueOf(m.id()))
                 .claim("role", m.role())
+                .claim("ver", members.activeTokenVersion(m.id()).orElse(0))
                 .issuedAt(now)
                 .expiresAt(now.plus(TOKEN_TTL))
                 .build();

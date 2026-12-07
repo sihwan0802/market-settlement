@@ -94,8 +94,8 @@ class BuyerListTest {
         expect(post("/api/me/addresses").contentType(MediaType.APPLICATION_JSON).content(HOME), buyer, 204);
         expect(post("/api/me/withdraw").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"password\":\"password123\"}"), buyer, 204);
-        // 남은 토큰으로도 다시 저장되지 않는다
-        expect(post("/api/me/addresses").contentType(MediaType.APPLICATION_JSON).content(HOME), buyer, 409);
+        // 남은 토큰은 이제 인증 단계에서 막힌다 (저장 쿼리의 탈퇴 회원 조건은 두 번째 방어선)
+        expect(post("/api/me/addresses").contentType(MediaType.APPLICATION_JSON).content(HOME), buyer, 401);
         long left = jdbc.queryForObject("SELECT (SELECT count(*) FROM address a JOIN member m ON m.id = a.member_id "
                 + "WHERE m.withdrawn_at IS NOT NULL) + (SELECT count(*) FROM wish w JOIN member m ON m.id = w.member_id "
                 + "WHERE m.withdrawn_at IS NOT NULL)", Long.class);

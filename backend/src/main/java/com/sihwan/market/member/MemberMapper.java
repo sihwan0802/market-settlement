@@ -47,8 +47,14 @@ public interface MemberMapper {
     @Update("UPDATE member SET email_verified = TRUE WHERE id = #{id}")
     void markVerified(@Param("id") long id);
 
-    @Update("UPDATE member SET password_hash = #{hash} WHERE id = #{id} AND withdrawn_at IS NULL")
+    // 비밀번호를 바꾸는 길(변경, 메일 재설정)이 모두 여기를 지나므로 이전에 발급한 토큰이 한 번에 막힌다
+    @Update("UPDATE member SET password_hash = #{hash}, token_version = token_version + 1 "
+            + "WHERE id = #{id} AND withdrawn_at IS NULL")
     int updatePassword(@Param("id") long id, @Param("hash") String hash);
+
+    /** 탈퇴한 회원은 비어 있다. 토큰을 검사할 때 요청마다 부른다 */
+    @Select("SELECT token_version FROM member WHERE id = #{id} AND withdrawn_at IS NULL")
+    Optional<Integer> activeTokenVersion(@Param("id") long id);
 
     @Select("SELECT EXISTS (SELECT 1 FROM orders o JOIN order_item oi ON oi.order_id = o.id "
             + "WHERE o.buyer_id = #{id} AND o.status IN ('PAID', 'PARTIAL_REFUNDED') AND o.recipient IS NOT NULL "

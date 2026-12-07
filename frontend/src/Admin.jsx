@@ -42,7 +42,7 @@ export function AdminSellers({ token, run, fail, notify }) {
               <td className="actions">
                 {s.status === 'PENDING' && (
                   <>
-                    <button onClick={() => send(s.id, 'approve', undefined, '승인했습니다.')}>승인</button>
+                    <button onClick={() => window.confirm(`${s.storeName} 가게의 입점을 승인할까요?`) && send(s.id, 'approve', undefined, '승인했습니다.')}>승인</button>
                     <button onClick={() => setRejecting(rejecting === s.id ? null : s.id)} aria-expanded={rejecting === s.id}>반려</button>
                   </>
                 )}
@@ -92,7 +92,7 @@ export function AdminCoupons({ token, run, fail, notify }) {
     });
   };
 
-  const toggle = (c) => run(async () => {
+  const toggle = (c) => window.confirm(`${c.name} 쿠폰을 ${c.active ? '중지할까요?' : '다시 열까요?'}`) && run(async () => {
     await api(`/api/admin/coupons/${c.id}/active`, { method: 'PUT', token, body: { active: !c.active } });
     await load();
   });
@@ -155,8 +155,8 @@ export function AdminSettlements({ token, run, fail, notify }) {
 
   const show = (id) => run(async () => setDetail({ id, rows: await api(`/api/admin/settlements/${id}/items`, { token }) }));
 
-  const approve = (id) => run(async () => {
-    await api(`/api/admin/settlements/${id}/approve`, { method: 'POST', token });
+  const approve = (s) => window.confirm(`${s.storeName} ${s.settleDate} 정산 ${won(s.netAmount)}을 확정할까요?`) && run(async () => {
+    await api(`/api/admin/settlements/${s.id}/approve`, { method: 'POST', token });
     list.reload();
     notify('정산을 확정했습니다.');
   });
@@ -194,7 +194,7 @@ export function AdminSettlements({ token, run, fail, notify }) {
               <td>{SETTLEMENT_STATUS[s.status] ?? s.status}</td>
               <td className="actions">
                 <button onClick={() => show(s.id)}>내역</button>
-                {s.status === 'PENDING' && <button onClick={() => approve(s.id)}>확정</button>}
+                {s.status === 'PENDING' && <button onClick={() => approve(s)}>확정</button>}
               </td>
             </tr>
           )}

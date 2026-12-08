@@ -47,8 +47,8 @@ class SettlementServiceTest {
                 + "VALUES (?, 'x', 'b', 'BUYER') RETURNING id", Long.class, UUID.randomUUID() + "@t.com");
         long order = jdbc.queryForObject("INSERT INTO orders (buyer_id, status, total_amount) "
                 + "VALUES (?, 'PAID', ?) RETURNING id", Long.class, buyer, amount);
-        long item = jdbc.queryForObject("INSERT INTO order_item (order_id, product_id, seller_id, unit_price, quantity, amount) "
-                + "VALUES (?, ?, ?, ?, 1, ?) RETURNING id", Long.class, order, productId, sellerId, amount, amount);
+        long item = jdbc.queryForObject("INSERT INTO order_item (order_id, product_id, seller_id, unit_price, quantity, amount, product_name) "
+                + "VALUES (?, ?, ?, ?, 1, ?, '상품') RETURNING id", Long.class, order, productId, sellerId, amount, amount);
         long payment = jdbc.queryForObject("INSERT INTO payment (order_id, idempotency_key, amount, status, paid_at) "
                 + "VALUES (?, ?, ?, 'PAID', ?::timestamptz) RETURNING id", Long.class,
                 order, UUID.randomUUID().toString(), amount, paidAt);

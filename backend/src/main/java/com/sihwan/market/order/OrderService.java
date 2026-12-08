@@ -201,7 +201,7 @@ public class OrderService {
             ProductOption option = line.option();
             orders.insertItem(orderId, p.id(), p.sellerId(), line.unitPrice(), line.quantity(), amounts.get(i),
                     option == null ? null : option.id(), option == null ? null : option.name(),
-                    couponShares[i], pointShares[i]);
+                    couponShares[i], pointShares[i], p.name());
         }
         if (req.memberCouponId() != null && coupons.markUsed(req.memberCouponId(), buyerId, orderId) == 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 사용한 쿠폰입니다");

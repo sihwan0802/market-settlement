@@ -24,14 +24,14 @@ public interface OrderMapper {
                      @Param("couponDiscount") long couponDiscount, @Param("pointsUsed") long pointsUsed);
 
     @Update("INSERT INTO order_item (order_id, product_id, seller_id, unit_price, quantity, amount, option_id, option_name, "
-            + "coupon_share, point_share) "
+            + "coupon_share, point_share, product_name) "
             + "VALUES (#{orderId}, #{productId}, #{sellerId}, #{unitPrice}, #{qty}, #{amount}, "
-            + "#{optionId,jdbcType=BIGINT}, #{optionName,jdbcType=VARCHAR}, #{couponShare}, #{pointShare})")
+            + "#{optionId,jdbcType=BIGINT}, #{optionName,jdbcType=VARCHAR}, #{couponShare}, #{pointShare}, #{productName})")
     void insertItem(@Param("orderId") long orderId, @Param("productId") long productId,
                     @Param("sellerId") long sellerId, @Param("unitPrice") long unitPrice,
                     @Param("qty") int qty, @Param("amount") long amount, @Param("optionId") Long optionId,
                     @Param("optionName") String optionName, @Param("couponShare") long couponShare,
-                    @Param("pointShare") long pointShare);
+                    @Param("pointShare") long pointShare, @Param("productName") String productName);
 
     @Select("SELECT id, buyer_id, status, total_amount FROM orders WHERE id = #{id}")
     Optional<Order> findById(@Param("id") long id);
@@ -84,14 +84,14 @@ public interface OrderMapper {
     @Select("SELECT id, status, total_amount, ordered_at, recipient, phone, address, coupon_discount, points_used FROM orders WHERE id = #{id} AND buyer_id = #{buyerId}")
     Optional<OrderDtos.OrderRow> findOneByBuyer(@Param("id") long id, @Param("buyerId") long buyerId);
 
-    @Select("<script>SELECT oi.id, oi.order_id, oi.product_id, p.name || COALESCE(' (' || oi.option_name || ')', '') AS product_name, oi.unit_price, oi.quantity, oi.amount, "
+    @Select("<script>SELECT oi.id, oi.order_id, oi.product_id, oi.product_name || COALESCE(' (' || oi.option_name || ')', '') AS product_name, oi.unit_price, oi.quantity, oi.amount, "
             + "EXISTS (SELECT 1 FROM refund r WHERE r.order_item_id = oi.id AND r.status != 'FAILED') AS refunded, "
             + "oi.delivery_status, oi.tracking_no, "
             + "EXISTS (SELECT 1 FROM review v WHERE v.order_item_id = oi.id) AS reviewed, "
             + "rr.type AS return_type, rr.status AS return_status, rr.reply AS return_reply, "
             + "COALESCE(oi.delivery_status = 'SHIPPED' OR (oi.delivery_status = 'DELIVERED' "
             + "AND oi.delivered_at &gt; now() - interval '7 days'), FALSE) AS returnable "
-            + "FROM order_item oi JOIN product p ON p.id = oi.product_id "
+            + "FROM order_item oi "
             + "LEFT JOIN LATERAL (SELECT type, status, reply FROM return_request "
             + "  WHERE order_item_id = oi.id ORDER BY id DESC LIMIT 1) rr ON TRUE "
             + "WHERE oi.order_id IN <foreach collection='ids' item='i' open='(' separator=',' close=')'>#{i}</foreach> "
@@ -113,11 +113,11 @@ public interface OrderMapper {
     int receive(@Param("orderId") long orderId, @Param("itemId") long itemId);
 
     // 결제되지 않은 주문(CREATED, CANCELED)은 판매가 아니므로 뺀다
-    @Select("SELECT o.id AS order_id, oi.id AS item_id, o.status, o.ordered_at, oi.product_id, p.name || COALESCE(' (' || oi.option_name || ')', '') AS product_name, "
+    @Select("SELECT o.id AS order_id, oi.id AS item_id, o.status, o.ordered_at, oi.product_id, oi.product_name || COALESCE(' (' || oi.option_name || ')', '') AS product_name, "
             + "oi.unit_price, oi.quantity, oi.amount, "
             + "EXISTS (SELECT 1 FROM refund r WHERE r.order_item_id = oi.id AND r.status <> 'FAILED') AS refunded, "
             + "oi.delivery_status, oi.tracking_no, o.recipient, o.phone, o.address "
-            + "FROM order_item oi JOIN orders o ON o.id = oi.order_id JOIN product p ON p.id = oi.product_id "
+            + "FROM order_item oi JOIN orders o ON o.id = oi.order_id "
             + "WHERE oi.seller_id = #{sellerId} AND o.status IN ('PAID', 'PARTIAL_REFUNDED', 'REFUNDED') "
             + "ORDER BY oi.order_id DESC, oi.id DESC LIMIT #{limit} OFFSET #{offset}")
     List<OrderDtos.SellerLine> findSellerLines(@Param("sellerId") long sellerId, @Param("limit") int limit,

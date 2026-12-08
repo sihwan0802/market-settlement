@@ -60,11 +60,11 @@ public interface ReturnMapper {
             + "delivered_at = NULL WHERE id = #{itemId}")
     void reship(@Param("itemId") long itemId, @Param("trackingNo") String trackingNo);
 
-    @Select("SELECT rr.id, oi.order_id, p.name || COALESCE(' (' || oi.option_name || ')', '') AS product_name, "
+    @Select("SELECT rr.id, oi.order_id, oi.product_name || COALESCE(' (' || oi.option_name || ')', '') AS product_name, "
             + "oi.quantity, oi.amount, rr.type, rr.reason, rr.detail, rr.return_fee, rr.status, rr.reply, "
             + "rr.requested_at, o.recipient, o.phone, o.address "
             + "FROM return_request rr JOIN order_item oi ON oi.id = rr.order_item_id "
-            + "JOIN orders o ON o.id = oi.order_id JOIN product p ON p.id = oi.product_id "
+            + "JOIN orders o ON o.id = oi.order_id "
             + "JOIN seller s ON s.id = oi.seller_id WHERE s.member_id = #{memberId} "
             + "ORDER BY rr.id DESC LIMIT #{size} OFFSET #{offset}")
     List<ReturnDtos.SellerReturn> findBySeller(@Param("memberId") long memberId, @Param("size") int size,

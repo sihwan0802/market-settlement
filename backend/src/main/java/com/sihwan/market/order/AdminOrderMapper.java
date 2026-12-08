@@ -21,9 +21,9 @@ public interface AdminOrderMapper {
             + "ORDER BY o.id DESC LIMIT #{size} OFFSET #{offset}</script>")
     List<Row> findOrders(@Param("orderId") Long orderId, @Param("size") int size, @Param("offset") int offset);
 
-    @Select("SELECT r.id, p.order_id, pr.name || COALESCE(' (' || oi.option_name || ')', '') AS product_name, r.amount, r.reason, r.status, r.requested_at, r.refunded_at "
+    @Select("SELECT r.id, p.order_id, oi.product_name || COALESCE(' (' || oi.option_name || ')', '') AS product_name, r.amount, r.reason, r.status, r.requested_at, r.refunded_at "
             + "FROM refund r JOIN payment p ON p.id = r.payment_id "
-            + "JOIN order_item oi ON oi.id = r.order_item_id JOIN product pr ON pr.id = oi.product_id "
+            + "JOIN order_item oi ON oi.id = r.order_item_id "
             + "ORDER BY r.id DESC LIMIT #{size} OFFSET #{offset}")
     List<Refund> findRefunds(@Param("size") int size, @Param("offset") int offset);
 }

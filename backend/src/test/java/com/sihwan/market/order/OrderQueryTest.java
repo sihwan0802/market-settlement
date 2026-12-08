@@ -89,6 +89,18 @@ class OrderQueryTest {
     }
 
     @Test
+    void order_keeps_the_product_name_at_order_time() throws Exception {
+        String seller = signupAndLogin("SELLER");
+        long p = createProduct(seller, "청바지");
+        String buyer = signupAndLogin("BUYER");
+        long id = order(buyer, p, 1);
+        jdbc.update("UPDATE product SET name = '바뀐 이름' WHERE id = ?", p);
+
+        mvc.perform(get("/api/orders/" + id).header("Authorization", buyer))
+                .andExpect(jsonPath("$.items[0].productName").value("청바지"));
+    }
+
+    @Test
     void seller_sees_only_paid_lines_of_own_products() throws Exception {
         String seller = signupAndLogin("SELLER");
         String otherSeller = signupAndLogin("SELLER");

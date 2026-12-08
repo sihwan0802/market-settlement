@@ -1,6 +1,7 @@
 package com.sihwan.market.settlement;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
@@ -69,31 +70,45 @@ public interface SettlementMapper {
     void insertItem(@Param("settlementId") long settlementId, @Param("type") String type,
                     @Param("sourceId") long sourceId, @Param("amount") long amount);
 
+    // 날짜(KST) 범위 조건. from, to는 포함이고 비우면 거르지 않는다. 합계를 만들기 전에 범위 밖 원천을 걸러 훑는 양을 줄인다
+    String PAID_IN = "<if test='from != null'>AND p.paid_at &gt;= #{from}::date::timestamp AT TIME ZONE 'Asia/Seoul' </if>"
+            + "<if test='to != null'>AND p.paid_at &lt; (#{to}::date + 1)::timestamp AT TIME ZONE 'Asia/Seoul' </if>";
+    String REFUNDED_IN = "<if test='from != null'>AND r.refunded_at &gt;= #{from}::date::timestamp AT TIME ZONE 'Asia/Seoul' </if>"
+            + "<if test='to != null'>AND r.refunded_at &lt; (#{to}::date + 1)::timestamp AT TIME ZONE 'Asia/Seoul' </if>";
+
     // 저장된 정산을 원천(주문 항목, 환불)에서 다시 계산한 값과 대조해 어긋난 정산 id를 돌려준다.
-    // 정산마다 원천을 다시 훑지 않고 (판매자, 날짜)별 합계를 한 번만 만들어 붙인다
-    @Select("WITH sales AS (SELECT oi.seller_id, (p.paid_at AT TIME ZONE 'Asia/Seoul')::date AS d, SUM(oi.amount) AS amt "
+    // 정산마다 원천을 다시 훑지 않고 (판매자, 날짜)별 합계를 한 번만 만들어 붙인다. 범위를 주면 그 날짜의 정산만 본다
+    @Select("<script>WITH sales AS (SELECT oi.seller_id, (p.paid_at AT TIME ZONE 'Asia/Seoul')::date AS d, SUM(oi.amount) AS amt "
             + "  FROM order_item oi JOIN payment p ON p.order_id = oi.order_id "
-            + "  WHERE p.status IN ('PAID', 'CANCELED') GROUP BY 1, 2), "
+            + "  WHERE p.status IN ('PAID', 'CANCELED') " + PAID_IN + "GROUP BY 1, 2), "
             + "shipping AS (SELECT os.seller_id, (p.paid_at AT TIME ZONE 'Asia/Seoul')::date AS d, SUM(os.fee) AS amt "
             + "  FROM order_shipping os JOIN payment p ON p.order_id = os.order_id "
-            + "  WHERE p.status IN ('PAID', 'CANCELED') GROUP BY 1, 2), "
+            + "  WHERE p.status IN ('PAID', 'CANCELED') " + PAID_IN + "GROUP BY 1, 2), "
             + "refunds AS (SELECT oi.seller_id, (r.refunded_at AT TIME ZONE 'Asia/Seoul')::date AS d, SUM(r.amount + r.discount) AS amt, "
             + "  SUM(r.shipping_fee) AS ship "
             + "  FROM refund r JOIN order_item oi ON oi.id = r.order_item_id "
-            + "  WHERE r.status = 'COMPLETED' GROUP BY 1, 2), "
-            + "items AS (SELECT settlement_id, SUM(amount) AS amt FROM settlement_item GROUP BY 1) "
+            + "  WHERE r.status = 'COMPLETED' " + REFUNDED_IN + "GROUP BY 1, 2), "
+            + "items AS (SELECT si.settlement_id, SUM(si.amount) AS amt FROM settlement_item si "
+            + "  JOIN settlement st ON st.id = si.settlement_id "
+            + "  <where><if test='from != null'>st.settle_date &gt;= #{from}</if>"
+            + "  <if test='to != null'>AND st.settle_date &lt;= #{to}</if></where> GROUP BY 1) "
             + "SELECT s.id FROM settlement s "
             + "LEFT JOIN sales sa ON sa.seller_id = s.seller_id AND sa.d = s.settle_date "
             + "LEFT JOIN refunds rf ON rf.seller_id = s.seller_id AND rf.d = s.settle_date "
             + "LEFT JOIN shipping sh ON sh.seller_id = s.seller_id AND sh.d = s.settle_date "
             + "LEFT JOIN items i ON i.settlement_id = s.id "
-            + "WHERE s.net_amount + s.fee_amount <> s.gross_sales - s.refund_amount "
-            + "OR COALESCE(i.amt, 0) <> s.gross_sales - s.refund_amount "
-            + "OR s.gross_sales <> COALESCE(sa.amt, 0) + COALESCE(sh.amt, 0) "
-            + "OR s.shipping_amount <> COALESCE(sh.amt, 0) - COALESCE(rf.ship, 0) "
-            + "OR s.refund_amount <> COALESCE(rf.amt, 0) "
-            + "ORDER BY s.id")
-    List<Long> findInconsistentIds();
+            + "WHERE (s.net_amount + s.fee_amount &lt;&gt; s.gross_sales - s.refund_amount "
+            + "OR COALESCE(i.amt, 0) &lt;&gt; s.gross_sales - s.refund_amount "
+            + "OR s.gross_sales &lt;&gt; COALESCE(sa.amt, 0) + COALESCE(sh.amt, 0) "
+            + "OR s.shipping_amount &lt;&gt; COALESCE(sh.amt, 0) - COALESCE(rf.ship, 0) "
+            + "OR s.refund_amount &lt;&gt; COALESCE(rf.amt, 0)) "
+            + "<if test='from != null'>AND s.settle_date &gt;= #{from} </if>"
+            + "<if test='to != null'>AND s.settle_date &lt;= #{to} </if>"
+            + "ORDER BY s.id</script>")
+    List<Long> findInconsistentIds(@Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    @Select("SELECT settle_date FROM settlement WHERE id = #{id}")
+    LocalDate findSettleDate(@Param("id") long id);
 
     // 날짜는 KST 기준. 정산 행이 통째로 빠진 경우를 찾는다
     @Select("SELECT a.seller_id, a.d AS date FROM ("

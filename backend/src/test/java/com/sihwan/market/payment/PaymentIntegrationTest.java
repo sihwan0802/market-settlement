@@ -36,6 +36,7 @@ class PaymentIntegrationTest {
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
     @Autowired OrderExpiryService expiry;
+    @Autowired CancelRetryService retry;
     @MockitoBean PortOneClient portOne;
 
     @org.junit.jupiter.api.BeforeEach
@@ -230,6 +231,35 @@ class PaymentIntegrationTest {
         assertEquals(409, pay(buyer, orderId, paymentId));
         assertEquals("CANCELED", paymentStatus(paymentId));
         verify(portOne, times(2)).cancel(anyString(), anyLong(), anyString());
+    }
+
+    @Test
+    void stuck_cancel_requests_are_retried_by_the_batch() throws Exception {
+        String buyer = signupAndLogin("BUYER");
+        long product = createProduct(signupAndLogin("SELLER"), 1000, 10);
+        long first = expiredOrder(buyer, product, 1);
+        long second = expiredOrder(buyer, product, 1);
+        String stuckId = "order-" + first + "-late";
+        String doneId = "order-" + second + "-late";
+        portOneReturns(stuckId, "PAID", 1000, "KRW");
+        portOneReturns(doneId, "PAID", 1000, "KRW");
+        doThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY, "x")).when(portOne).cancel(anyString(), anyLong(), anyString());
+        assertEquals(502, pay(buyer, first, stuckId));
+        assertEquals(502, pay(buyer, second, doneId));
+        assertEquals(0, retry.retry(10));                    // 방금 만든 건은 진행 중일 수 있어 건드리지 않는다
+
+        jdbc.update("UPDATE payment SET created_at = now() - interval '1 hour' WHERE status = 'CANCEL_REQUESTED'");
+        org.mockito.Mockito.reset(portOne);
+        when(portOne.get(stuckId)).thenReturn(new PortOnePayment("PAID", new PortOnePayment.Amount(1000), "KRW"));
+        // 취소는 됐는데 응답만 못 받은 건
+        when(portOne.get(doneId)).thenReturn(new PortOnePayment("CANCELLED", new PortOnePayment.Amount(1000, 1000), "KRW"));
+
+        assertEquals(2, retry.retry(10));
+        assertEquals("CANCELED", paymentStatus(stuckId));
+        assertEquals("CANCELED", paymentStatus(doneId));
+        verify(portOne, times(1)).cancel(org.mockito.ArgumentMatchers.eq(stuckId), org.mockito.ArgumentMatchers.eq(1000L), anyString());
+        verify(portOne, times(0)).cancel(org.mockito.ArgumentMatchers.eq(doneId), anyLong(), anyString());
+        assertEquals(0, retry.retry(10));
     }
 
     @Test

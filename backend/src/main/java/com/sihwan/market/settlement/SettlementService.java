@@ -60,7 +60,7 @@ public class SettlementService {
             skipped = true;
             log.info("정산 건너뜀: {}", e.getReason()); // 다른 서버가 이미 실행 중
         }
-        List<Long> bad = findInconsistent();
+        List<Long> bad = findInconsistent(date.minusDays(6), date);
         if (!bad.isEmpty()) {
             log.error("정산 정합성 오류: settlement id {}", bad);
         }
@@ -81,8 +81,14 @@ public class SettlementService {
         return result;
     }
 
+    /** 정산 날짜 전체를 검사한다. 결제 전체를 훑으므로 데이터가 쌓이면 느려진다 */
     public List<Long> findInconsistent() {
-        return mapper.findInconsistentIds();
+        return mapper.findInconsistentIds(null, null);
+    }
+
+    /** 정산 날짜가 기간(포함)인 정산만 검사한다. 비우면 그쪽은 제한하지 않는다 */
+    public List<Long> findInconsistent(LocalDate from, LocalDate to) {
+        return mapper.findInconsistentIds(from, to);
     }
 
     /** 기간(포함, KST) 안에서 결제나 환불이 있었는데 정산이 없는 (판매자, 날짜). 오늘은 아직 정산 전이라 넣지 않는다. */
@@ -152,7 +158,8 @@ public class SettlementService {
     /** 원천과 금액이 맞는 정산만 확정한다. 확정한 사람과 시각을 남긴다. */
     public void approve(long id, long adminId) {
         requireExists(id);
-        if (findInconsistent().contains(id)) {
+        LocalDate day = mapper.findSettleDate(id);
+        if (findInconsistent(day, day).contains(id)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "원천 금액과 맞지 않아 확정할 수 없습니다");
         }
         tx.executeWithoutResult(s -> {

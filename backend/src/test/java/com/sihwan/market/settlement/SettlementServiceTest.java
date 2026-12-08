@@ -127,6 +127,11 @@ class SettlementServiceTest {
 
         List<Long> bad = service.findInconsistent();
         assertTrue(bad.containsAll(List.of(id1, id2, id3)));
+        // 정산 날짜 범위를 주면 그 날짜의 정산만 본다
+        assertTrue(service.findInconsistent(day, day).containsAll(List.of(id1, id2, id3)));
+        assertTrue(service.findInconsistent(day.minusDays(5), day.plusDays(1)).containsAll(List.of(id1, id2, id3)));
+        assertTrue(Collections.disjoint(service.findInconsistent(day.plusDays(1), day.plusDays(9)), List.of(id1, id2, id3)));
+        assertTrue(Collections.disjoint(service.findInconsistent(null, day.minusDays(1)), List.of(id1, id2, id3)));
     }
 
     @Test

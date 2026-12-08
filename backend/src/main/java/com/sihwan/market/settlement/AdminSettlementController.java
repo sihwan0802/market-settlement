@@ -66,9 +66,11 @@ public class AdminSettlementController {
     }
 
     @GetMapping("/inconsistent")
-    public InconsistentResponse inconsistent() {
+    public InconsistentResponse inconsistent(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
         long start = System.nanoTime();
-        List<Long> ids = service.findInconsistent();
+        List<Long> ids = service.findInconsistent(from, to);
         return new InconsistentResponse(ids, (System.nanoTime() - start) / 1_000_000);
     }
 }

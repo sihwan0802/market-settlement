@@ -1,5 +1,6 @@
 package com.sihwan.market.order;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -69,9 +70,17 @@ class OrderQueryTest {
                 .andExpect(jsonPath("$[0].items[0].productName").value("청바지"))
                 .andExpect(jsonPath("$[0].items[0].quantity").value(2))
                 .andExpect(jsonPath("$[1].id").value(first));
-        mvc.perform(get("/api/orders?size=1&page=1").header("Authorization", buyer))
+        // 같은 시각에 만든 주문이어도 (시각, id) 커서로 빠지거나 겹치지 않는다
+        jdbc.update("UPDATE orders SET ordered_at = (SELECT ordered_at FROM orders WHERE id = ?) WHERE id = ?", second, first);
+        var page1 = json.readTree(mvc.perform(get("/api/orders?size=1").header("Authorization", buyer))
+                .andReturn().getResponse().getContentAsString()).get(0);
+        assertEquals(second, page1.get("id").asLong());
+        mvc.perform(get("/api/orders?size=1").param("beforeAt", page1.get("orderedAt").asString())
+                        .param("beforeId", String.valueOf(second)).header("Authorization", buyer))
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].id").value(first));
+        mvc.perform(get("/api/orders?size=1&beforeId=" + first).header("Authorization", buyer))
+                .andExpect(status().isBadRequest());
         mvc.perform(get("/api/orders/" + first).header("Authorization", buyer))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalAmount").value(1000));
         // 남의 주문은 없는 것처럼 404

@@ -1,5 +1,6 @@
 package com.sihwan.market.order;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.apache.ibatis.annotations.Mapper;
@@ -74,10 +75,11 @@ public interface OrderMapper {
     @Update("UPDATE inventory SET stock = stock + #{qty}, updated_at = now() WHERE product_id = #{productId}")
     void increaseStock(@Param("productId") long productId, @Param("qty") int qty);
 
-    @Select("SELECT id, status, total_amount, ordered_at, recipient, phone, address, coupon_discount, points_used FROM orders WHERE buyer_id = #{buyerId} "
-            + "AND status != 'CANCELED' ORDER BY ordered_at DESC, id DESC LIMIT #{limit} OFFSET #{offset}")
+    @Select("<script>SELECT id, status, total_amount, ordered_at, recipient, phone, address, coupon_discount, points_used FROM orders WHERE buyer_id = #{buyerId} "
+            + "AND status != 'CANCELED' <if test='beforeAt != null'>AND (ordered_at, id) &lt; (#{beforeAt}, #{beforeId}) </if>"
+            + "ORDER BY ordered_at DESC, id DESC LIMIT #{limit}</script>")
     List<OrderDtos.OrderRow> findByBuyer(@Param("buyerId") long buyerId, @Param("limit") int limit,
-                                         @Param("offset") int offset);
+                                         @Param("beforeAt") OffsetDateTime beforeAt, @Param("beforeId") Long beforeId);
 
     @Select("SELECT id, status, total_amount, ordered_at, recipient, phone, address, coupon_discount, points_used FROM orders WHERE id = #{id} AND buyer_id = #{buyerId}")
     Optional<OrderDtos.OrderRow> findOneByBuyer(@Param("id") long id, @Param("buyerId") long buyerId);

@@ -4,7 +4,9 @@ import com.sihwan.market.order.OrderDtos.CreateRequest;
 import com.sihwan.market.order.OrderDtos.CreatedResponse;
 import com.sihwan.market.order.OrderDtos.OrderView;
 import jakarta.validation.Valid;
+import java.time.OffsetDateTime;
 import java.util.List;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -46,9 +48,10 @@ public class OrderController {
 
     @GetMapping
     public List<OrderView> list(@AuthenticationPrincipal Jwt jwt,
-                                @RequestParam(defaultValue = "0") int page,
-                                @RequestParam(defaultValue = "20") int size) {
-        return query.myOrders(Long.parseLong(jwt.getSubject()), page, size);
+                                @RequestParam(defaultValue = "20") int size,
+                                @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime beforeAt,
+                                @RequestParam(required = false) Long beforeId) {
+        return query.myOrders(Long.parseLong(jwt.getSubject()), size, beforeAt, beforeId);
     }
 
     @PostMapping("/{id}/cancel")

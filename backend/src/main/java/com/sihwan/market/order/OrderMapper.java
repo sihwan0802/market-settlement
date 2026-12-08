@@ -112,14 +112,19 @@ public interface OrderMapper {
             + "WHERE id = #{itemId} AND order_id = #{orderId} AND delivery_status = 'SHIPPED'")
     int receive(@Param("orderId") long orderId, @Param("itemId") long itemId);
 
-    // 결제되지 않은 주문(CREATED, CANCELED)은 판매가 아니므로 뺀다
-    @Select("SELECT o.id AS order_id, oi.id AS item_id, o.status, o.ordered_at, oi.product_id, oi.product_name || COALESCE(' (' || oi.option_name || ')', '') AS product_name, "
+    // 결제되지 않은 주문(CREATED, CANCELED)은 판매가 아니므로 뺀다. READY는 환불되지 않아 발송해야 하는 것만
+    @Select("<script>SELECT o.id AS order_id, oi.id AS item_id, o.status, o.ordered_at, oi.product_id, oi.product_name || COALESCE(' (' || oi.option_name || ')', '') AS product_name, "
             + "oi.unit_price, oi.quantity, oi.amount, "
-            + "EXISTS (SELECT 1 FROM refund r WHERE r.order_item_id = oi.id AND r.status <> 'FAILED') AS refunded, "
+            + "EXISTS (SELECT 1 FROM refund r WHERE r.order_item_id = oi.id AND r.status &lt;&gt; 'FAILED') AS refunded, "
             + "oi.delivery_status, oi.tracking_no, o.recipient, o.phone, o.address "
             + "FROM order_item oi JOIN orders o ON o.id = oi.order_id "
             + "WHERE oi.seller_id = #{sellerId} AND o.status IN ('PAID', 'PARTIAL_REFUNDED', 'REFUNDED') "
-            + "ORDER BY oi.order_id DESC, oi.id DESC LIMIT #{limit} OFFSET #{offset}")
-    List<OrderDtos.SellerLine> findSellerLines(@Param("sellerId") long sellerId, @Param("limit") int limit,
-                                               @Param("offset") int offset);
+            + "<if test='delivery != null'>AND oi.delivery_status = #{delivery} </if>"
+            + "<if test='delivery == &quot;READY&quot;'>AND NOT EXISTS (SELECT 1 FROM refund r WHERE r.order_item_id = oi.id AND r.status &lt;&gt; 'FAILED') </if>"
+            + "<if test='from != null'>AND o.ordered_at &gt;= #{from} </if>"
+            + "<if test='to != null'>AND o.ordered_at &lt; #{to} </if>"
+            + "ORDER BY oi.order_id DESC, oi.id DESC LIMIT #{limit} OFFSET #{offset}</script>")
+    List<OrderDtos.SellerLine> findSellerLines(@Param("sellerId") long sellerId, @Param("delivery") String delivery,
+                                               @Param("from") OffsetDateTime from, @Param("to") OffsetDateTime to,
+                                               @Param("limit") int limit, @Param("offset") int offset);
 }

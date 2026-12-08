@@ -246,7 +246,13 @@ function ProductManager({ token, run, fail, notify }) {
 }
 
 export function SellerSales({ token, run, fail, notify }) {
-  const list = usePage('/api/seller/orders', { token, fail });
+  const [filter, setFilter] = useState({ delivery: '', from: '', to: '' });
+  const query = new URLSearchParams(Object.entries(filter).filter(([, v]) => v)).toString();
+  const list = usePage('/api/seller/orders' + (query && `?${query}`), { token, fail });
+  const change = (e) => {
+    setFilter({ ...filter, [e.target.name]: e.target.value });
+    list.setPage(0);
+  };
 
   const ship = (e, itemId) => {
     e.preventDefault();
@@ -262,6 +268,18 @@ export function SellerSales({ token, run, fail, notify }) {
   return (
     <section>
       <h2>판매내역</h2>
+      <div className="inline">
+        <label>배송
+          <select name="delivery" value={filter.delivery} onChange={change}>
+            <option value="">전체</option>
+            <option value="READY">발송 대기</option>
+            <option value="SHIPPED">배송중</option>
+            <option value="DELIVERED">수령완료</option>
+          </select>
+        </label>
+        <label>주문일 <input type="date" name="from" value={filter.from} max={filter.to || undefined} onChange={change} /></label>
+        <label>~ <input type="date" name="to" value={filter.to} min={filter.from || undefined} onChange={change} /></label>
+      </div>
       <Table head={['주문', '상품명', '수량', '금액', '배송지', '배송']} rows={list.rows} empty="판매 내역이 없습니다.">
         {(l) => (
           <tr key={l.itemId}>

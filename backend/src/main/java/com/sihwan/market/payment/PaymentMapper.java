@@ -1,5 +1,6 @@
 package com.sihwan.market.payment;
 
+import java.util.List;
 import java.util.Optional;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -30,6 +31,10 @@ public interface PaymentMapper {
             + "VALUES (#{orderId}, #{paymentId}, #{paymentId}, #{amount}, 'CANCEL_REQUESTED')")
     void insertCancelRequested(@Param("orderId") long orderId, @Param("paymentId") String paymentId,
                                @Param("amount") long amount);
+
+    @Select("SELECT id, order_id, portone_payment_id, amount, status FROM payment WHERE status = 'CANCEL_REQUESTED' "
+            + "AND created_at < now() - make_interval(mins => #{minutes}) ORDER BY id")
+    List<Payment> findStuckCancels(@Param("minutes") int minutes);
 
     @Select("SELECT paid_at IS NOT NULL FROM payment WHERE id = #{id}")
     boolean hasPaidAt(@Param("id") long id);

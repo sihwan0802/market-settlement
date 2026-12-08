@@ -59,6 +59,9 @@ app:
     order-window-seconds: 10
     login-limit: 10
     login-window-seconds: 60
+  payment:
+    cancel-retry-after-minutes: 10
+    cancel-retry-check-ms: 60000
   refund:
     recover-after-minutes: 10
     recover-check-ms: 60000

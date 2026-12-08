@@ -6,7 +6,9 @@ import com.sihwan.market.order.OrderDtos.OrderRow;
 import com.sihwan.market.order.OrderDtos.OrderView;
 import com.sihwan.market.order.OrderDtos.SellerLine;
 import com.sihwan.market.product.ProductMapper;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -16,6 +18,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class OrderQueryService {
+
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     private final OrderMapper orders;
     private final ProductMapper products;
@@ -39,11 +43,18 @@ public class OrderQueryService {
         return withItems(List.of(row)).get(0);
     }
 
-    public List<SellerLine> sellerLines(long memberId, int page, int size) {
+    /** delivery(READY, SHIPPED, DELIVERED)와 주문일 기간(from, to 포함, KST)은 비우면 거르지 않는다 */
+    public List<SellerLine> sellerLines(long memberId, int page, int size, String delivery, LocalDate from, LocalDate to) {
+        if (delivery != null && !List.of("READY", "SHIPPED", "DELIVERED").contains(delivery)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "배송 상태가 올바르지 않습니다");
+        }
         long sellerId = products.findSellerId(memberId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "판매자 정보가 없습니다"));
         int safeSize = clampSize(size);
-        return orders.findSellerLines(sellerId, safeSize, Math.max(page, 0) * safeSize);
+        return orders.findSellerLines(sellerId, delivery,
+                from == null ? null : from.atStartOfDay(KST).toOffsetDateTime(),
+                to == null ? null : to.plusDays(1).atStartOfDay(KST).toOffsetDateTime(),
+                safeSize, Math.max(page, 0) * safeSize);
     }
 
     // 주문마다 항목을 따로 조회하지 않고 한 번에 가져와 묶는다

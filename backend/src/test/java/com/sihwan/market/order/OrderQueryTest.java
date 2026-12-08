@@ -121,6 +121,37 @@ class OrderQueryTest {
     }
 
     @Test
+    void seller_lines_filter_by_delivery_and_period() throws Exception {
+        String seller = signupAndLogin("SELLER");
+        long p = createProduct(seller, "필터 상품");
+        String buyer = signupAndLogin("BUYER");
+        long ready = order(buyer, p, 1);
+        long shipped = order(buyer, p, 1);
+        long old = order(buyer, p, 1);
+        jdbc.update("UPDATE orders SET status = 'PAID', recipient = '홍' WHERE id IN (?, ?, ?)", ready, shipped, old);
+        jdbc.update("UPDATE order_item SET delivery_status = 'SHIPPED' WHERE order_id = ?", shipped);
+        jdbc.update("UPDATE orders SET ordered_at = '2020-03-15T12:00:00+09:00' WHERE id = ?", old);
+        String auth = seller;
+
+        mvc.perform(get("/api/seller/orders?delivery=SHIPPED").header("Authorization", auth))
+                .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].orderId").value(shipped));
+        mvc.perform(get("/api/seller/orders?delivery=READY").header("Authorization", auth))
+                .andExpect(jsonPath("$.length()").value(2));
+        mvc.perform(get("/api/seller/orders?from=2020-03-15&to=2020-03-15").header("Authorization", auth))
+                .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].orderId").value(old));
+        mvc.perform(get("/api/seller/orders?from=2020-03-16").header("Authorization", auth))
+                .andExpect(jsonPath("$.length()").value(2));
+        // 환불이 걸린 항목은 발송 대기에서 빠진다
+        long pay = jdbc.queryForObject("INSERT INTO payment (order_id, idempotency_key, amount, status) VALUES (?, ?, 1000, 'PAID') RETURNING id",
+                Long.class, ready, UUID.randomUUID().toString());
+        jdbc.update("INSERT INTO refund (payment_id, order_item_id, amount, status) "
+                + "SELECT ?, id, 1000, 'REQUESTED' FROM order_item WHERE order_id = ?", pay, ready);
+        mvc.perform(get("/api/seller/orders?delivery=READY").header("Authorization", auth))
+                .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].orderId").value(old));
+        mvc.perform(get("/api/seller/orders?delivery=ABC").header("Authorization", auth)).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void roles_are_enforced() throws Exception {
         String seller = signupAndLogin("SELLER");
         String buyer = signupAndLogin("BUYER");

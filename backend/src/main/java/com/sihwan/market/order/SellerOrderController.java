@@ -3,7 +3,9 @@ package com.sihwan.market.order;
 import com.sihwan.market.order.OrderDtos.SellerLine;
 import com.sihwan.market.order.OrderDtos.ShipRequest;
 import jakarta.validation.Valid;
+import java.time.LocalDate;
 import java.util.List;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -39,7 +41,10 @@ public class SellerOrderController {
     @GetMapping
     public List<SellerLine> list(@AuthenticationPrincipal Jwt jwt,
                                  @RequestParam(defaultValue = "0") int page,
-                                 @RequestParam(defaultValue = "20") int size) {
-        return query.sellerLines(Long.parseLong(jwt.getSubject()), page, size);
+                                 @RequestParam(defaultValue = "20") int size,
+                                 @RequestParam(required = false) String delivery,
+                                 @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                 @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return query.sellerLines(Long.parseLong(jwt.getSubject()), page, size, delivery, from, to);
     }
 }

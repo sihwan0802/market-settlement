@@ -46,20 +46,28 @@ export async function api(path, { method = 'GET', body, token } = {}) {
 }
 
 /** 목록 한 페이지. 안내 문구를 지우지 않고 조회한다. reload()로 같은 페이지를 다시 읽는다. */
-export function usePage(path, { token, fail }) {
+/** cursor가 true면 쪽 번호 대신 앞 쪽의 마지막 줄(orderedAt, id)을 기준으로 다음 쪽을 읽는다 */
+export function usePage(path, { token, fail, cursor = false }) {
   const [page, setPage] = useState(0);
   const [rows, setRows] = useState(null);
   const [version, setVersion] = useState(0);
+  const [marks, setMarks] = useState([]); // marks[n - 1]: n쪽을 시작하는 기준
 
   useEffect(() => {
     let stale = false;
-    api(`${path}${path.includes('?') ? '&' : '?'}page=${page}&size=${PAGE_SIZE}`, { token })
+    const m = marks[page - 1];
+    const from = !cursor ? `page=${page}` : m ? `beforeAt=${encodeURIComponent(m.orderedAt)}&beforeId=${m.id}` : `page=0`;
+    api(`${path}${path.includes('?') ? '&' : '?'}${from}&size=${PAGE_SIZE}`, { token })
       .then((data) => !stale && setRows(data))
       .catch(fail);
     return () => { stale = true; };
   }, [path, page, token, version]);
 
-  return { rows, page, setPage, reload: () => setVersion((v) => v + 1) };
+  const go = (next) => {
+    if (cursor && next > page && rows?.length) setMarks((m) => [...m.slice(0, page), rows[rows.length - 1]]);
+    setPage(next);
+  };
+  return { rows, page, setPage: go, reload: () => setVersion((v) => v + 1) };
 }
 
 /** 판매자 입점 신청 항목. 가입과 재신청에서 같이 쓴다 */

@@ -516,7 +516,7 @@ function ReturnForm({ busy, onSubmit }) {
 }
 
 export function Orders({ token, run, fail, notify }) {
-  const list = usePage('/api/orders', { token, fail });
+  const list = usePage('/api/orders', { token, fail, cursor: true });
   const [busy, setBusy] = useState(false);
   const [refunding, setRefunding] = useState(null); // 환불 확인 중인 주문 항목 id
   const [canceling, setCanceling] = useState(null); // 취소 확인 중인 주문 id

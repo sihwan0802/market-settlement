@@ -6,6 +6,7 @@ import com.sihwan.market.order.OrderDtos.OrderRow;
 import com.sihwan.market.order.OrderDtos.OrderView;
 import com.sihwan.market.order.OrderDtos.SellerLine;
 import com.sihwan.market.product.ProductMapper;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -24,9 +25,12 @@ public class OrderQueryService {
         this.products = products;
     }
 
-    public List<OrderView> myOrders(long buyerId, int page, int size) {
-        int safeSize = clampSize(size);
-        return withItems(orders.findByBuyer(buyerId, safeSize, Math.max(page, 0) * safeSize));
+    /** 이전 목록의 마지막 주문(beforeAt, beforeId) 다음부터 준다. 둘 다 비면 처음부터 */
+    public List<OrderView> myOrders(long buyerId, int size, OffsetDateTime beforeAt, Long beforeId) {
+        if ((beforeAt == null) != (beforeId == null)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "beforeAt과 beforeId는 함께 보내야 합니다");
+        }
+        return withItems(orders.findByBuyer(buyerId, clampSize(size), beforeAt, beforeId));
     }
 
     public OrderView myOrder(long buyerId, long orderId) {

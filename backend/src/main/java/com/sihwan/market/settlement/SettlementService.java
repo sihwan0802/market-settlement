@@ -93,10 +93,10 @@ public class SettlementService {
 
     /** 해당 날짜(KST)의 판매자별 정산을 만든다. 이미 있는 판매자는 건너뛰므로 다시 실행해도 안전하다. */
     public int settle(LocalDate date) {
-        return lock.run(date, () -> runTimer.record(() -> doSettle(date)));
+        return lock.run(date, heartbeat -> runTimer.record(() -> doSettle(date, heartbeat)));
     }
 
-    private int doSettle(LocalDate date) {
+    private int doSettle(LocalDate date, Runnable heartbeat) {
         OffsetDateTime from = date.atStartOfDay(KST).toOffsetDateTime();
         OffsetDateTime to = date.plusDays(1).atStartOfDay(KST).toOffsetDateTime();
         Map<Long, List<SettlementLine>> sales = group(mapper.findSales(from, to));
@@ -107,6 +107,7 @@ public class SettlementService {
                 .collect(Collectors.toMap(SellerFee::id, SellerFee::feeRate));
         int created = 0;
         for (long sellerId : sellerIds) {
+            heartbeat.run();
             if (Boolean.TRUE.equals(tx.execute(s -> settleSeller(sellerId, date, feeRates.get(sellerId),
                     sales.getOrDefault(sellerId, List.of()), refunds.getOrDefault(sellerId, List.of()))))) {
                 created++;

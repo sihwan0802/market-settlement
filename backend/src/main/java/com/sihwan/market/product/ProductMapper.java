@@ -76,6 +76,9 @@ public interface ProductMapper {
     @Update("UPDATE product SET status = 'HIDDEN' WHERE id = #{id}")
     void hide(@Param("id") long id);
 
+    @Select("UPDATE product SET status = 'HIDDEN' WHERE seller_id = #{sellerId} AND status <> 'HIDDEN' RETURNING id")
+    List<Long> hideAllOfSeller(@Param("sellerId") long sellerId);
+
     record AdminRow(long id, String name, String storeName, String status, boolean blocked, String blockReason,
                     java.time.OffsetDateTime createdAt) {}
 

@@ -110,6 +110,15 @@ public class ProductService {
         cache.evictAfterCommit(id);
     }
 
+    /** 판매자가 탈퇴할 때 가게의 상품을 모두 숨긴다. */
+    @Transactional
+    public void hideAllOfSeller(long memberId) {
+        for (long id : products.hideAllOfSeller(sellerId(memberId))) {
+            cache.evictAfterCommit(id);
+            reservation.invalidateAfterCommit(id);
+        }
+    }
+
     public List<ProductMapper.AdminRow> listForAdmin(String q, int page, int size) {
         int safeSize = Math.min(Math.max(size, 1), 100);
         String pattern = q == null || q.isBlank() ? null

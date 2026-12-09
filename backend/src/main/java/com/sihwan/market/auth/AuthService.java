@@ -7,6 +7,8 @@ import com.sihwan.market.auth.AuthDtos.TokenResponse;
 import com.sihwan.market.member.BuyerListMapper;
 import com.sihwan.market.member.Member;
 import com.sihwan.market.member.MemberMapper;
+import com.sihwan.market.product.ProductService;
+import com.sihwan.market.seller.SellerMapper;
 import com.sihwan.market.seller.SellerService;
 import java.time.Duration;
 import java.time.Instant;
@@ -32,10 +34,14 @@ public class AuthService {
     private final PasswordEncoder encoder;
     private final JwtEncoder jwtEncoder;
     private final SellerService sellers;
+    private final SellerMapper sellerMapper;
+    private final ProductService products;
 
     public AuthService(MemberMapper members, BuyerListMapper buyerLists, PasswordEncoder encoder, JwtEncoder jwtEncoder,
-                       SellerService sellers) {
+                       SellerService sellers, SellerMapper sellerMapper, ProductService products) {
         this.sellers = sellers;
+        this.sellerMapper = sellerMapper;
+        this.products = products;
         this.members = members;
         this.buyerLists = buyerLists;
         this.encoder = encoder;
@@ -71,11 +77,16 @@ public class AuthService {
     @Transactional
     public void withdraw(long memberId, String password) {
         Member m = confirmOwner(memberId, password);
-        // 미정산 금액과 진행 중 주문을 확인하는 판매자 탈퇴 규칙은 아직 없어서 막아 둔다
-        if ("SELLER".equals(m.role()) || "ADMIN".equals(m.role())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "판매자와 관리자는 탈퇴할 수 없습니다");
+        if ("ADMIN".equals(m.role())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "관리자는 탈퇴할 수 없습니다");
         }
-        if (members.hasUnshippedOrder(m.id())) {
+        if ("SELLER".equals(m.role())) {
+            sellerMapper.withdrawBlocker(m.id()).ifPresent(reason -> {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "탈퇴할 수 없습니다: " + reason);
+            });
+            products.hideAllOfSeller(m.id());
+            sellerMapper.eraseContact(m.id());
+        } else if (members.hasUnshippedOrder(m.id())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "발송 전인 주문이 있어 탈퇴할 수 없습니다");
         }
         members.eraseShipping(m.id());

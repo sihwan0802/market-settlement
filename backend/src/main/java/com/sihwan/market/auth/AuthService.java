@@ -36,9 +36,11 @@ public class AuthService {
     private final SellerService sellers;
     private final SellerMapper sellerMapper;
     private final ProductService products;
+    private final LoginLock loginLock;
 
     public AuthService(MemberMapper members, BuyerListMapper buyerLists, PasswordEncoder encoder, JwtEncoder jwtEncoder,
-                       SellerService sellers, SellerMapper sellerMapper, ProductService products) {
+                       SellerService sellers, SellerMapper sellerMapper, ProductService products, LoginLock loginLock) {
+        this.loginLock = loginLock;
         this.sellers = sellers;
         this.sellerMapper = sellerMapper;
         this.products = products;
@@ -118,9 +120,14 @@ public class AuthService {
     }
 
     public TokenResponse login(LoginRequest req) {
+        loginLock.check(req.email());
         Member m = members.findByEmail(req.email())
                 .filter(found -> encoder.matches(req.password(), found.passwordHash()))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다"));
+                .orElseThrow(() -> {
+                    loginLock.fail(req.email());
+                    return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 올바르지 않습니다");
+                });
+        loginLock.reset(req.email());
         return tokenFor(m);
     }
 

@@ -10,6 +10,7 @@
 	handle {
 		# 앱(Spring Security)이 HSTS, nosniff, X-Frame-Options를 이미 보낸다. 보내지 않는 것만 Caddy에서 붙인다
 		header Referrer-Policy strict-origin-when-cross-origin
+		header Permissions-Policy "camera=(), microphone=(), geolocation=()"
 		reverse_proxy app:8080
 	}
 }

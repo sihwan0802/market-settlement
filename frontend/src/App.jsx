@@ -182,7 +182,7 @@ export default function App() {
               <>
                 <a href="#notifications" onClick={clear}>알림{unread > 0 && <b className="badge">{unread}</b>}</a>
                 <a href="#mypage" onClick={clear}>내 정보</a>
-                <button className="link" onClick={() => { login(null); clear(); location.hash = ''; }}>로그아웃</button>
+                <button className="link" onClick={() => { api('/api/me/logout', { method: 'POST', token }).catch(() => {}); login(null); clear(); location.hash = ''; }}>로그아웃</button>
               </>
             ) : (
               <a href="#login" onClick={clear}>로그인</a>

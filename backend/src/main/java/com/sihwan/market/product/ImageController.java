@@ -20,7 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * 상품 사진.
- * ponytail: DB에 저장한다. 기존 DB 백업에 같이 담기고 설정이 늘지 않는다. 사진이 많아지면 S3로 옮긴다.
+ * DB에 저장한다. 기존 DB 백업에 같이 담기고 설정이 늘지 않는다. 사진이 많아지면 S3로 옮긴다.
  */
 @RestController
 public class ImageController {

@@ -58,8 +58,10 @@ export function ForgotPassword({ run, notify }) {
 export function ResetPassword({ linkToken, run, notify }) {
   const submit = (e) => {
     e.preventDefault();
-    const newPassword = new FormData(e.target).get('newPassword');
+    const data = new FormData(e.target);
+    const newPassword = data.get('newPassword');
     run(async () => {
+      if (newPassword !== data.get('confirm')) throw new Error('새 비밀번호가 서로 다릅니다.');
       await api('/api/auth/password/reset', { method: 'POST', body: { token: linkToken, newPassword } });
       notify('비밀번호를 바꿨습니다. 새 비밀번호로 로그인해 주세요.');
       location.hash = 'login';
@@ -70,6 +72,7 @@ export function ResetPassword({ linkToken, run, notify }) {
       <h2>새 비밀번호</h2>
       <form className="stack" onSubmit={submit}>
         <label>새 비밀번호 (8자 이상)<input name="newPassword" type="password" minLength={8} maxLength={72} autoComplete="new-password" required /></label>
+        <label>새 비밀번호 확인<input name="confirm" type="password" minLength={8} maxLength={72} autoComplete="new-password" required /></label>
         <button className="primary">변경</button>
       </form>
     </section>
@@ -326,8 +329,10 @@ export function MyPage({ token, role, run, fail, notify, login }) {
   const changePassword = (e) => {
     e.preventDefault();
     const form = e.target;
+    const { confirm, ...body } = Object.fromEntries(new FormData(form));
     run(async () => {
-      await api('/api/me/password', { method: 'PUT', token, body: Object.fromEntries(new FormData(form)) });
+      if (body.newPassword !== confirm) throw new Error('새 비밀번호가 서로 다릅니다.');
+      await api('/api/me/password', { method: 'PUT', token, body });
       form.reset();
       notify('비밀번호를 변경했습니다.');
     });
@@ -355,6 +360,7 @@ export function MyPage({ token, role, run, fail, notify, login }) {
           <form className="stack" onSubmit={changePassword}>
             <label>현재 비밀번호<input name="currentPassword" type="password" autoComplete="current-password" required /></label>
             <label>새 비밀번호<input name="newPassword" type="password" minLength={8} autoComplete="new-password" required /></label>
+            <label>새 비밀번호 확인<input name="confirm" type="password" minLength={8} autoComplete="new-password" required /></label>
             <button className="primary">변경</button>
           </form>
         </section>

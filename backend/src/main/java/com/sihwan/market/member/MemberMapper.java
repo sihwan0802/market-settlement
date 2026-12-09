@@ -52,6 +52,10 @@ public interface MemberMapper {
             + "WHERE id = #{id} AND withdrawn_at IS NULL")
     int updatePassword(@Param("id") long id, @Param("hash") String hash);
 
+    // 로그아웃: 이전에 발급한 토큰(다른 기기 포함)을 모두 못 쓰게 한다
+    @Update("UPDATE member SET token_version = token_version + 1 WHERE id = #{id}")
+    void bumpTokenVersion(@Param("id") long id);
+
     @Select("SELECT suspended_at IS NOT NULL FROM member WHERE id = #{id}")
     boolean isSuspended(@Param("id") long id);
 

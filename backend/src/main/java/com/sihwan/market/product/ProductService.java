@@ -110,13 +110,15 @@ public class ProductService {
         cache.evictAfterCommit(id);
     }
 
-    /** 판매자가 탈퇴할 때 가게의 상품을 모두 숨긴다. */
+    /** 판매자가 탈퇴하거나 정지될 때 가게의 상품을 모두 숨긴다. 판매자가 아닌 회원이면 아무것도 하지 않는다. */
     @Transactional
     public void hideAllOfSeller(long memberId) {
-        for (long id : products.hideAllOfSeller(sellerId(memberId))) {
-            cache.evictAfterCommit(id);
-            reservation.invalidateAfterCommit(id);
-        }
+        products.findSellerId(memberId).ifPresent(sellerId -> {
+            for (long id : products.hideAllOfSeller(sellerId)) {
+                cache.evictAfterCommit(id);
+                reservation.invalidateAfterCommit(id);
+            }
+        });
     }
 
     public List<ProductMapper.AdminRow> listForAdmin(String q, int page, int size) {

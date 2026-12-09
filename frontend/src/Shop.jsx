@@ -703,7 +703,7 @@ export function Orders({ token, run, fail, notify }) {
       ))}
       <Pager {...list} />
       {list.rows?.some((o) => o.status === 'CREATED') && (
-        <p className="note">결제를 마치지 못한 주문은 30분 뒤 자동 취소됩니다.</p>
+        <p className="note">결제를 마치지 못한 주문은 30분(선착순 상품은 10분) 뒤 자동 취소됩니다.</p>
       )}
     </section>
   );

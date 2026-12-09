@@ -111,6 +111,23 @@ class FlashSaleTest {
     }
 
     @Test
+    void unpaid_flash_order_expires_sooner_than_a_plain_one() throws Exception {
+        String seller = signupAndLogin("SELLER");
+        long flash = createProduct(seller, 3, true);
+        long plain = createProduct(seller, 3, false);
+        String buyer = signupAndLogin("BUYER");
+        assertEquals(201, order(buyer, flash, 1));
+        assertEquals(201, order(buyer, plain, 1));
+
+        jdbc.update("UPDATE orders SET ordered_at = now() - interval '15 minutes' WHERE id IN "
+                + "(SELECT order_id FROM order_item WHERE product_id IN (?, ?))", flash, plain);
+        expiry.expire(30);
+
+        assertEquals(3, dbStock(flash)); // 선착순은 10분이 지나 취소되고 재고가 돌아온다
+        assertEquals(2, dbStock(plain)); // 일반 상품은 30분 전이라 그대로
+    }
+
+    @Test
     void expired_order_refreshes_reservation_from_db() throws Exception {
         String seller = signupAndLogin("SELLER");
         long id = createProduct(seller, 3, true);

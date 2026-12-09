@@ -67,6 +67,7 @@ app:
     recover-check-ms: 60000
   order:
     expire-minutes: 30
+    flash-expire-minutes: 10 # 선착순 상품이 들어 있는 주문은 재고를 오래 잡지 않게 짧게
     expire-check-ms: 60000
 management:
   endpoints:

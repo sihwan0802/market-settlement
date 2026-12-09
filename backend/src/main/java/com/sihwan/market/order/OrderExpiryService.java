@@ -14,6 +14,7 @@ public class OrderExpiryService {
     private final OrderMapper orders;
     private final TransactionTemplate tx;
     private final int expireMinutes;
+    private final int flashExpireMinutes;
 
     private final StockReservation reservation;
     private final CouponMapper coupons;
@@ -21,7 +22,9 @@ public class OrderExpiryService {
 
     public OrderExpiryService(OrderMapper orders, TransactionTemplate tx, StockReservation reservation,
                               CouponMapper coupons, PointMapper points,
-                              @Value("${app.order.expire-minutes}") int expireMinutes) {
+                              @Value("${app.order.expire-minutes}") int expireMinutes,
+                              @Value("${app.order.flash-expire-minutes}") int flashExpireMinutes) {
+        this.flashExpireMinutes = flashExpireMinutes;
         this.coupons = coupons;
         this.points = points;
         this.reservation = reservation;
@@ -53,7 +56,7 @@ public class OrderExpiryService {
 
     public int expire(int minutes) {
         int canceled = 0;
-        for (long id : orders.findExpiredIds(minutes)) {
+        for (long id : orders.findExpiredIds(minutes, Math.min(minutes, flashExpireMinutes))) {
             if (cancel(id)) {
                 canceled++;
             }

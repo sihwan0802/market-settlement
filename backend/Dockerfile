@@ -1,4 +1,4 @@
-FROM eclipse-temurin:21-jdk-alpine AS build
+FROM eclipse-temurin:25-jdk-alpine AS build
 WORKDIR /app
 COPY gradlew settings.gradle build.gradle ./
 COPY gradle gradle
@@ -8,7 +8,7 @@ RUN ./gradlew --no-daemon bootJar -x test
 # 의존성 층과 코드 층을 나눠서, 코드만 바뀌면 의존성 층은 캐시를 재사용한다
 RUN java -Djarmode=tools -jar build/libs/*.jar extract --layers --launcher --destination extracted
 
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
 RUN addgroup -S app && adduser -S app -G app
 USER app

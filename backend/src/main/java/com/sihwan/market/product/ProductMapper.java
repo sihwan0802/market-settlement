@@ -60,7 +60,8 @@ public interface ProductMapper {
                            @Param("maxPrice") Long maxPrice, @Param("sort") ProductSort sort,
                            @Param("size") int size, @Param("offset") int offset);
 
-    @Update("UPDATE product SET name = #{name}, price = #{price}, status = #{status}, "
+    // 관리자가 숨긴 상품은 판매자가 상태를 바꿔도 그대로다
+    @Update("UPDATE product SET name = #{name}, price = #{price}, status = CASE WHEN blocked THEN status ELSE #{status} END, "
             + "description = COALESCE(#{description,jdbcType=VARCHAR}, description), "
             + "image_url = COALESCE(#{imageUrl,jdbcType=VARCHAR}, image_url), "
             + "category = COALESCE(#{category,jdbcType=VARCHAR}, category) WHERE id = #{id}")
@@ -74,4 +75,20 @@ public interface ProductMapper {
 
     @Update("UPDATE product SET status = 'HIDDEN' WHERE id = #{id}")
     void hide(@Param("id") long id);
+
+    record AdminRow(long id, String name, String storeName, String status, boolean blocked, String blockReason,
+                    java.time.OffsetDateTime createdAt) {}
+
+    // 숨겨진 상품까지 모두 본다
+    @Select("<script>SELECT p.id, p.name, s.store_name, p.status, p.blocked, p.block_reason, p.created_at "
+            + "FROM product p JOIN seller s ON s.id = p.seller_id "
+            + "<if test='pattern != null'>WHERE p.name ILIKE #{pattern} </if>ORDER BY p.id DESC LIMIT #{size} OFFSET #{offset}</script>")
+    List<AdminRow> findForAdmin(@Param("pattern") String pattern, @Param("size") int size, @Param("offset") int offset);
+
+    @Update("UPDATE product SET blocked = TRUE, block_reason = #{reason}, status = 'HIDDEN' WHERE id = #{id} AND NOT blocked")
+    int block(@Param("id") long id, @Param("reason") String reason);
+
+    // 숨기기 전 상태는 따로 두지 않아서 판매 중으로 돌아간다
+    @Update("UPDATE product SET blocked = FALSE, block_reason = NULL, status = 'ON_SALE' WHERE id = #{id} AND blocked")
+    int unblock(@Param("id") long id);
 }

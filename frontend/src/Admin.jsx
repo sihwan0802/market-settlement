@@ -67,6 +67,106 @@ export function AdminSellers({ token, run, fail, notify }) {
   );
 }
 
+/** 사유를 받아 보내는 한 줄 입력. 회원 정지와 상품 숨기기에서 같이 쓴다 */
+function ReasonForm({ label, onSubmit }) {
+  return (
+    <form className="inline" onSubmit={(e) => { e.preventDefault(); onSubmit(new FormData(e.target).get('reason')); }}>
+      <label>{label}<input name="reason" maxLength={200} required autoFocus /></label>
+      <button className="primary">확인</button>
+    </form>
+  );
+}
+
+export function AdminMembers({ token, run, fail, notify }) {
+  const [q, setQ] = useState('');
+  const list = usePage(`/api/admin/members${q ? `?q=${encodeURIComponent(q)}` : ''}`, { token, fail });
+  const [target, setTarget] = useState(null);
+
+  const send = (id, action, body, done) => run(async () => {
+    await api(`/api/admin/members/${id}/${action}`, { method: 'POST', token, body });
+    setTarget(null);
+    list.reload();
+    notify(done);
+  });
+
+  return (
+    <section>
+      <h2>회원 관리</h2>
+      <form className="inline" onSubmit={(e) => { e.preventDefault(); setQ(new FormData(e.target).get('q')); list.setPage(0); }}>
+        <input name="q" placeholder="이메일 또는 이름" aria-label="회원 검색" defaultValue={q} />
+        <button>검색</button>
+      </form>
+      <Table head={['번호', '이메일', '이름', '역할', '가입일', '상태', '']} rows={list.rows} empty="회원이 없습니다.">
+        {(m) => (
+          <Fragment key={m.id}>
+            <tr>
+              <td>{m.id}</td>
+              <td>{m.email}</td>
+              <td>{m.name}</td>
+              <td>{{ BUYER: '구매자', SELLER: '판매자', ADMIN: '관리자' }[m.role]}</td>
+              <td>{dateTime(m.createdAt)}</td>
+              <td>{m.suspendedAt ? `정지 (${m.suspendReason})` : '정상'}</td>
+              <td className="actions">
+                {m.suspendedAt
+                  ? <button onClick={() => window.confirm(`${m.email} 정지를 풀까요?`) && send(m.id, 'unsuspend', undefined, '정지를 풀었습니다.')}>정지 해제</button>
+                  : m.role !== 'ADMIN' && <button onClick={() => setTarget(target === m.id ? null : m.id)} aria-expanded={target === m.id}>정지</button>}
+              </td>
+            </tr>
+            {target === m.id && (
+              <tr><td colSpan={7}><ReasonForm label="정지 사유" onSubmit={(reason) => send(m.id, 'suspend', { reason }, '정지했습니다.')} /></td></tr>
+            )}
+          </Fragment>
+        )}
+      </Table>
+      <Pager {...list} />
+    </section>
+  );
+}
+
+export function AdminProducts({ token, run, fail, notify }) {
+  const [q, setQ] = useState('');
+  const list = usePage(`/api/admin/products${q ? `?q=${encodeURIComponent(q)}` : ''}`, { token, fail });
+  const [target, setTarget] = useState(null);
+
+  const send = (id, action, body, done) => run(async () => {
+    await api(`/api/admin/products/${id}/${action}`, { method: 'POST', token, body });
+    setTarget(null);
+    list.reload();
+    notify(done);
+  });
+
+  return (
+    <section>
+      <h2>상품 관리</h2>
+      <form className="inline" onSubmit={(e) => { e.preventDefault(); setQ(new FormData(e.target).get('q')); list.setPage(0); }}>
+        <input name="q" placeholder="상품명" aria-label="상품 검색" defaultValue={q} />
+        <button>검색</button>
+      </form>
+      <Table head={['번호', '상품', '가게', '상태', '']} rows={list.rows} empty="상품이 없습니다.">
+        {(p) => (
+          <Fragment key={p.id}>
+            <tr>
+              <td>{p.id}</td>
+              <td>{p.blocked ? p.name : <a href={`#product/${p.id}`}><u>{p.name}</u></a>}</td>
+              <td>{p.storeName}</td>
+              <td>{p.blocked ? `관리자가 숨김 (${p.blockReason})` : { ON_SALE: '판매중', SOLD_OUT: '품절', HIDDEN: '판매자가 숨김' }[p.status]}</td>
+              <td className="actions">
+                {p.blocked
+                  ? <button onClick={() => window.confirm(`${p.name} 상품을 다시 열까요?`) && send(p.id, 'unblock', undefined, '다시 열었습니다.')}>숨김 해제</button>
+                  : <button onClick={() => setTarget(target === p.id ? null : p.id)} aria-expanded={target === p.id}>숨기기</button>}
+              </td>
+            </tr>
+            {target === p.id && (
+              <tr><td colSpan={5}><ReasonForm label="숨기는 사유 (판매자에게 알림)" onSubmit={(reason) => send(p.id, 'block', { reason }, '상품을 숨겼습니다.')} /></td></tr>
+            )}
+          </Fragment>
+        )}
+      </Table>
+      <Pager {...list} />
+    </section>
+  );
+}
+
 export function AdminCoupons({ token, run, fail, notify }) {
   const [rows, setRows] = useState(null);
   const [type, setType] = useState('FIXED');

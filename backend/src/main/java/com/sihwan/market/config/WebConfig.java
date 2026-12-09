@@ -15,6 +15,7 @@ public class WebConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(rateLimit).addPathPatterns("/api/orders", "/api/auth/login");
+        registry.addInterceptor(rateLimit).addPathPatterns("/api/orders", "/api/auth/login", "/api/auth/signup",
+                "/api/auth/password/forgot", "/api/me/email/resend");
     }
 }

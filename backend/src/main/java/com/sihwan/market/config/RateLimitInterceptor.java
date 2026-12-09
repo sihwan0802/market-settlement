@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 /**
- * 요청 제한. 주문은 사용자별, 로그인은 IP별로 고정 구간 안에서 횟수를 센다.
+ * 요청 제한. 주문은 사용자별, 로그인·가입·메일 발송 요청은 IP별로 고정 구간 안에서 횟수를 센다.
  * Redis가 죽으면 제한 없이 통과시킨다(서비스가 멈추는 것보다 낫다고 봤다).
  */
 @Component
@@ -28,6 +28,9 @@ public class RateLimitInterceptor implements HandlerInterceptor {
             if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
             return n
             """, Long.class);
+
+    private static final java.util.Set<String> IP_LIMITED = java.util.Set.of("/api/auth/login", "/api/auth/signup",
+            "/api/auth/password/forgot", "/api/me/email/resend");
 
     private final StringRedisTemplate redis;
     private final int orderLimit;
@@ -58,11 +61,9 @@ public class RateLimitInterceptor implements HandlerInterceptor {
                 allowed = within("order:" + auth.getName(), orderLimit, orderWindow);
                 retryAfter = orderWindow;
             }
-        } else if (path.equals("/api/auth/password/forgot")) {
-            allowed = within("forgot:" + req.getRemoteAddr(), loginLimit, loginWindow);
-            retryAfter = loginWindow;
-        } else if (path.equals("/api/auth/login")) {
-            allowed = within("login:" + req.getRemoteAddr(), loginLimit, loginWindow);
+        } else if (IP_LIMITED.contains(path)) {
+            // 로그인, 가입, 메일을 보내는 요청은 IP별로 센다
+            allowed = within(path + ":" + req.getRemoteAddr(), loginLimit, loginWindow);
             retryAfter = loginWindow;
         }
         if (!allowed) {

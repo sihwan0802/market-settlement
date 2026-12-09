@@ -1,6 +1,7 @@
 package com.sihwan.market.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import java.util.UUID;
@@ -42,6 +43,25 @@ class RateLimitTest {
         MvcResult third = login(email);
         assertEquals(429, third.getResponse().getStatus());
         assertEquals("60", third.getResponse().getHeader("Retry-After"));
+    }
+
+    // 가입, 비밀번호 재설정 메일, 인증 메일 재발송은 메일을 보내므로 IP당 같은 한도로 막는다
+    @Test
+    void signup_forgot_and_resend_are_limited_per_ip() throws Exception {
+        String token = token(); // 로그인이 필요한 재발송용
+        clear(); // token()이 센 가입 횟수를 지운다
+        for (String path : new String[] {"/api/auth/signup", "/api/auth/password/forgot", "/api/me/email/resend"}) {
+            for (int i = 0; i < 2; i++) {
+                assertNotEquals(429, call(path, token), path);
+            }
+            assertEquals(429, call(path, token), path);
+        }
+    }
+
+    private int call(String path, String token) throws Exception {
+        var req = post(path).contentType(MediaType.APPLICATION_JSON).content("{}");
+        return mvc.perform(path.startsWith("/api/me") ? req.header("Authorization", token) : req)
+                .andReturn().getResponse().getStatus();
     }
 
     @Test

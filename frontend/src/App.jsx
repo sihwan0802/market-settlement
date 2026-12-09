@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
 import { ForgotPassword, Linked, Login, MyPage, Notifications, OAuthDone, OAuthFailed, ResetPassword, VerifyEmail } from './Account.jsx';
-import { AdminCoupons, AdminMembers, AdminOrders, AdminProducts, AdminReports, AdminRefunds, AdminSellers, AdminSettlements } from './Admin.jsx';
+import { AdminCoupons, AdminInquiries, AdminMembers, AdminNotices, AdminOrders, AdminProducts, AdminReports, AdminRefunds, AdminSellers, AdminSettlements } from './Admin.jsx';
 import { api } from './common.jsx';
 import { SellerProducts, SellerQuestions, SellerReturns, SellerSales, Settlements } from './Seller.jsx';
+import { Inquiries, Notices } from './Support.jsx';
 import { Cart, finishRedirect, Orders, ProductDetail, Products, Wishes } from './Shop.jsx';
 
 // 화면 이름은 주소의 # 뒤에 둔다. 라우터 없이도 뒤로가기와 새로고침이 된다 (#product/3, #search/컵)
 const MENU = {
   BUYER: [['', '전체 상품'], ['orders', '주문내역'], ['wishes', '찜']],
   SELLER: [['', '전체 상품'], ['seller-products', '상품관리'], ['sales', '판매내역'], ['returns', '반품·교환'], ['questions', '문의'], ['settlements', '정산내역']],
-  ADMIN: [['', '전체 상품'], ['admin', '정산 관리'], ['admin-orders', '주문'], ['admin-refunds', '환불'], ['admin-coupons', '쿠폰'], ['admin-sellers', '입점'], ['admin-members', '회원'], ['admin-products', '상품 관리'], ['admin-reports', '신고']],
+  ADMIN: [['', '전체 상품'], ['admin', '정산 관리'], ['admin-orders', '주문'], ['admin-refunds', '환불'], ['admin-coupons', '쿠폰'], ['admin-sellers', '입점'], ['admin-members', '회원'], ['admin-products', '상품 관리'], ['admin-reports', '신고'], ['admin-notices', '공지'], ['admin-inquiries', '문의']],
 };
 
 function parseHash() {
@@ -108,7 +109,8 @@ export default function App() {
   const menu = token ? MENU[role] ?? [] : [['', '전체 상품']];
   const allowed = [
     ...menu.map(([key]) => key), 'product', 'search', 'store', 'category',
-    ...(token ? ['mypage', 'notifications', 'linked', 'link-failed'] : ['login']),
+    ...(token ? ['mypage', 'notifications', 'linked', 'link-failed', 'inquiries'] : ['login']),
+    'notices',
     'forgot', 'reset', 'verify', 'oauth', 'oauth-failed',
     ...(role === 'BUYER' ? ['cart'] : []),
   ];
@@ -146,6 +148,10 @@ export default function App() {
     'admin-members': <AdminMembers {...shared} />,
     'admin-products': <AdminProducts {...shared} />,
     'admin-reports': <AdminReports {...shared} />,
+    'admin-notices': <AdminNotices {...shared} />,
+    'admin-inquiries': <AdminInquiries {...shared} />,
+    notices: <Notices {...shared} />,
+    inquiries: <Inquiries {...shared} />,
     mypage: <MyPage {...shared} />,
     notifications: <Notifications {...shared} />,
     forgot: <ForgotPassword {...shared} />,
@@ -204,6 +210,7 @@ export default function App() {
         <div className="wrap">
           <strong>셈마켓</strong>
           <p>작은 가게들이 모인 마켓</p>
+          <p><a href="#notices" onClick={clear}>공지사항</a>{token && <> · <a href="#inquiries" onClick={clear}>문의하기</a></>}</p>
         </div>
       </footer>
     </>

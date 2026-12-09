@@ -8,6 +8,13 @@
 		reverse_proxy grafana:3000
 	}
 	handle {
+		# 화면과 API에만 건다(Grafana는 자체 헤더를 쓴다). HTTP로만 열었을 때는 브라우저가 HSTS를 무시한다
+		header {
+			Strict-Transport-Security "max-age=15552000"
+			X-Content-Type-Options nosniff
+			X-Frame-Options DENY
+			Referrer-Policy strict-origin-when-cross-origin
+		}
 		reverse_proxy app:8080
 	}
 }

@@ -360,11 +360,13 @@ export function MyPage({ token, role, run, fail, notify, login }) {
         </section>
       )}
       {me && <SocialLinks token={token} run={run} fail={fail} me={me} />}
-      {role === 'BUYER' && hasPassword !== null && (
+      {(role === 'BUYER' || role === 'SELLER') && hasPassword !== null && (
         <section>
           <h2>회원 탈퇴</h2>
           <form className="stack" onSubmit={withdraw}>
-            <p className="note">탈퇴하면 되돌릴 수 없고, 배송지와 찜 목록이 삭제됩니다.</p>
+            <p className="note">{role === 'SELLER'
+              ? '탈퇴하면 되돌릴 수 없고, 상품이 모두 숨겨집니다. 진행 중인 주문, 수령 후 7일 이내 주문, 확정 전 정산이 있으면 탈퇴할 수 없습니다.'
+              : '탈퇴하면 되돌릴 수 없고, 배송지와 찜 목록이 삭제됩니다.'}</p>
             {hasPassword
               ? <label>비밀번호<input name="password" type="password" autoComplete="current-password" required /></label>
               : <label><input name="agree" type="checkbox" required /> 위 내용을 확인했고 탈퇴합니다</label>}

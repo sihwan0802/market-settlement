@@ -43,6 +43,34 @@ public interface SellerMapper {
     int review(@Param("id") long id, @Param("status") String status, @Param("reason") String reason,
                @Param("adminId") long adminId);
 
+    // 탈퇴를 막는 이유를 하나 돌려준다. 없으면 비어 있다.
+    // 지급 상태는 앱에서 추적하지 않아서(확정까지만) 확정 전 정산만 막는다
+    @Select("SELECT CASE "
+            + "WHEN EXISTS (SELECT 1 FROM order_item oi JOIN orders o ON o.id = oi.order_id WHERE oi.seller_id = s.id "
+            + "  AND o.status IN ('PAID', 'PARTIAL_REFUNDED') AND oi.delivery_status IN ('READY', 'SHIPPED') "
+            + "  AND NOT EXISTS (SELECT 1 FROM refund r WHERE r.order_item_id = oi.id AND r.status <> 'FAILED')) "
+            + "THEN '발송 전이거나 배송 중인 주문이 있습니다' "
+            + "WHEN EXISTS (SELECT 1 FROM order_item oi WHERE oi.seller_id = s.id AND oi.delivery_status = 'DELIVERED' "
+            + "  AND oi.delivered_at > now() - interval '7 days' "
+            + "  AND NOT EXISTS (SELECT 1 FROM refund r WHERE r.order_item_id = oi.id AND r.status <> 'FAILED')) "
+            + "THEN '수령 후 7일이 지나지 않은 주문이 있습니다(반품·교환 가능 기간)' "
+            + "WHEN EXISTS (SELECT 1 FROM return_request rr JOIN order_item oi ON oi.id = rr.order_item_id "
+            + "  WHERE oi.seller_id = s.id AND rr.status = 'REQUESTED') THEN '처리 중인 반품·교환이 있습니다' "
+            + "WHEN EXISTS (SELECT 1 FROM settlement st WHERE st.seller_id = s.id AND st.status = 'PENDING') "
+            + "  OR EXISTS (SELECT 1 FROM order_item oi JOIN payment p ON p.order_id = oi.order_id WHERE oi.seller_id = s.id "
+            + "  AND p.status IN ('PAID', 'CANCELED') AND NOT EXISTS (SELECT 1 FROM settlement_item si "
+            + "  WHERE si.source_type = 'SALE' AND si.source_id = oi.id)) "
+            + "  OR EXISTS (SELECT 1 FROM refund r JOIN order_item oi ON oi.id = r.order_item_id WHERE oi.seller_id = s.id "
+            + "  AND r.status = 'COMPLETED' AND NOT EXISTS (SELECT 1 FROM settlement_item si "
+            + "  WHERE si.source_type = 'REFUND' AND si.source_id = r.id)) "
+            + "THEN '아직 정산에 반영되지 않았거나 확정 전인 정산이 있습니다' END "
+            + "FROM seller s WHERE s.member_id = #{memberId}")
+    Optional<String> withdrawBlocker(@Param("memberId") long memberId);
+
+    // 거래·정산 기록은 보관해야 해서 가게와 사업자번호는 남기고 연락 정보만 비운다
+    @Update("UPDATE seller SET representative = '', phone = '' WHERE member_id = #{memberId}")
+    void eraseContact(@Param("memberId") long memberId);
+
     @Select("SELECT status = 'APPROVED' FROM seller WHERE id = #{id}")
     boolean isApproved(@Param("id") long id);
 

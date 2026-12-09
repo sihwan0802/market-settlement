@@ -141,9 +141,10 @@ class AuthIntegrationTest {
     }
 
     @Test
-    void seller_cannot_withdraw_yet() throws Exception {
+    void admin_cannot_withdraw() throws Exception {
         String email = UUID.randomUUID() + "@test.com";
-        send("/api/auth/signup", signupBody(email, "SELLER", "가게"), 201);
+        send("/api/auth/signup", signupBody(email, "BUYER", null), 201);
+        jdbc.update("UPDATE member SET role = 'ADMIN' WHERE email = ?", email);
         call(post("/api/me/withdraw"), login(email, "password123"), "{\"password\":\"password123\"}", 409);
     }
 }

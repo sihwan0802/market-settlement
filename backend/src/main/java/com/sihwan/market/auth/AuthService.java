@@ -114,6 +114,9 @@ public class AuthService {
     }
 
     public TokenResponse tokenFor(Member m) {
+        if (members.isSuspended(m.id())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "정지된 계정입니다. 문의 창구로 연락해 주세요");
+        }
         Instant now = Instant.now();
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .subject(String.valueOf(m.id()))

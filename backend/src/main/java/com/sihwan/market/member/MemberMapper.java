@@ -52,8 +52,11 @@ public interface MemberMapper {
             + "WHERE id = #{id} AND withdrawn_at IS NULL")
     int updatePassword(@Param("id") long id, @Param("hash") String hash);
 
-    /** 탈퇴한 회원은 비어 있다. 토큰을 검사할 때 요청마다 부른다 */
-    @Select("SELECT token_version FROM member WHERE id = #{id} AND withdrawn_at IS NULL")
+    @Select("SELECT suspended_at IS NOT NULL FROM member WHERE id = #{id}")
+    boolean isSuspended(@Param("id") long id);
+
+    /** 탈퇴했거나 정지된 회원은 비어 있다. 토큰을 검사할 때 요청마다 부른다 */
+    @Select("SELECT token_version FROM member WHERE id = #{id} AND withdrawn_at IS NULL AND suspended_at IS NULL")
     Optional<Integer> activeTokenVersion(@Param("id") long id);
 
     @Select("SELECT EXISTS (SELECT 1 FROM orders o JOIN order_item oi ON oi.order_id = o.id "

@@ -1,5 +1,6 @@
 package com.sihwan.market.product;
 
+import com.sihwan.market.notification.NotificationMapper;
 import com.sihwan.market.product.ProductDtos.CreateRequest;
 import com.sihwan.market.product.ProductDtos.UpdateRequest;
 import com.sihwan.market.seller.SellerMapper;
@@ -20,9 +21,11 @@ public class ProductService {
     private final StockReservation reservation;
     private final ProductOptionMapper options;
     private final SellerMapper sellers;
+    private final NotificationMapper notifications;
 
     public ProductService(ProductMapper products, ProductCache cache, StockReservation reservation,
-                          ProductOptionMapper options, SellerMapper sellers) {
+                          ProductOptionMapper options, SellerMapper sellers, NotificationMapper notifications) {
+        this.notifications = notifications;
         this.sellers = sellers;
         this.options = options;
         this.reservation = reservation;
@@ -105,6 +108,34 @@ public class ProductService {
         owned(memberId, id);
         products.hide(id);
         cache.evictAfterCommit(id);
+    }
+
+    public List<ProductMapper.AdminRow> listForAdmin(String q, int page, int size) {
+        int safeSize = Math.min(Math.max(size, 1), 100);
+        String pattern = q == null || q.isBlank() ? null
+                : "%" + q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+        return products.findForAdmin(pattern, safeSize, Math.max(page, 0) * safeSize);
+    }
+
+    /** 관리자가 상품을 숨긴다. 판매자에게 알리고, 선착순 재고 선점과 캐시도 비운다. */
+    @Transactional
+    public void block(long id, String reason) {
+        if (products.block(id, reason) == 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "없거나 이미 숨겨진 상품입니다");
+        }
+        notifications.toSellerOfProduct(id, "상품이 관리자에 의해 숨겨졌습니다: " + reason, "seller-products");
+        cache.evictAfterCommit(id);
+        reservation.invalidateAfterCommit(id);
+    }
+
+    @Transactional
+    public void unblock(long id) {
+        if (products.unblock(id) == 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "관리자가 숨긴 상품이 아닙니다");
+        }
+        notifications.toSellerOfProduct(id, "관리자가 숨긴 상품이 다시 판매 중으로 열렸습니다", "seller-products");
+        cache.evictAfterCommit(id);
+        reservation.invalidateAfterCommit(id);
     }
 
     @Transactional

@@ -35,7 +35,9 @@ public class AdminProductController {
     @PostMapping("/api/admin/products/{id}/block")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void block(@PathVariable long id, @Valid @RequestBody BlockRequest req) {
-        service.block(id, req.reason().strip());
+        if (!service.block(id, req.reason().strip())) {
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.CONFLICT, "없거나 이미 숨겨진 상품입니다");
+        }
     }
 
     @PostMapping("/api/admin/products/{id}/unblock")

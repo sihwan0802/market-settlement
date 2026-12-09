@@ -167,6 +167,49 @@ export function AdminProducts({ token, run, fail, notify }) {
   );
 }
 
+const REPORT_REASON = { FAKE: '허위·과장', ILLEGAL: '불법·금지', SPAM: '스팸', ETC: '기타' };
+
+export function AdminReports({ token, run, fail, notify }) {
+  const list = usePage('/api/admin/reports?status=OPEN', { token, fail });
+  const [target, setTarget] = useState(null);
+
+  const send = (id, action, body, done) => run(async () => {
+    await api(`/api/admin/reports/${id}/${action}`, { method: 'POST', token, body });
+    setTarget(null);
+    list.reload();
+    notify(done);
+  });
+
+  return (
+    <section>
+      <h2>상품 신고</h2>
+      <Table head={['신고일', '상품', '가게', '사유', '내용', '신고자', '이 상품 신고', '']} rows={list.rows} empty="처리할 신고가 없습니다.">
+        {(r) => (
+          <Fragment key={r.id}>
+            <tr>
+              <td>{dateTime(r.createdAt)}</td>
+              <td><a href={`#product/${r.productId}`}><u>{r.productName}</u></a></td>
+              <td>{r.storeName}</td>
+              <td>{REPORT_REASON[r.reason]}</td>
+              <td>{r.detail}</td>
+              <td>{r.reporterEmail}</td>
+              <td className="num">{r.reportCount}건</td>
+              <td className="actions">
+                <button onClick={() => setTarget(target === r.id ? null : r.id)} aria-expanded={target === r.id}>숨기기</button>
+                <button onClick={() => window.confirm('조치 없이 기각할까요?') && send(r.id, 'dismiss', undefined, '기각했습니다.')}>기각</button>
+              </td>
+            </tr>
+            {target === r.id && (
+              <tr><td colSpan={8}><ReasonForm label="숨기는 사유 (판매자에게 알림)" onSubmit={(reason) => send(r.id, 'block', { reason }, '상품을 숨기고 신고를 닫았습니다.')} /></td></tr>
+            )}
+          </Fragment>
+        )}
+      </Table>
+      <Pager {...list} />
+    </section>
+  );
+}
+
 export function AdminCoupons({ token, run, fail, notify }) {
   const [rows, setRows] = useState(null);
   const [type, setType] = useState('FIXED');

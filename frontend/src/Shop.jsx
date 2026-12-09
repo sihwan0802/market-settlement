@@ -153,6 +153,33 @@ export function Products({ q = '', seller, category, fail }) {
   );
 }
 
+const REPORT_REASON = { FAKE: '허위·과장 광고', ILLEGAL: '불법·금지 상품', SPAM: '도배·스팸', ETC: '기타' };
+
+function ReportForm({ id, token, run, notify }) {
+  const [open, setOpen] = useState(false);
+  const submit = (e) => {
+    e.preventDefault();
+    const body = Object.fromEntries(new FormData(e.target));
+    run(async () => {
+      await api(`/api/products/${id}/reports`, { method: 'POST', token, body });
+      setOpen(false);
+      notify('신고했습니다. 검토 결과는 알림으로 알려드립니다.');
+    });
+  };
+  if (!open) return <button type="button" className="wish" onClick={() => setOpen(true)}>신고하기</button>;
+  return (
+    <form className="stack" onSubmit={submit}>
+      <label>사유
+        <select name="reason" required>
+          {Object.entries(REPORT_REASON).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </label>
+      <label>내용<textarea name="detail" maxLength={500} rows={3} required /></label>
+      <button className="primary">신고하기</button>
+    </form>
+  );
+}
+
 export function ProductDetail({ id, token, role, run, fail, notify, addToCart }) {
   const [product, setProduct] = useState(null);
   const [quantity, setQuantity] = useState(1);
@@ -236,6 +263,7 @@ export function ProductDetail({ id, token, role, run, fail, notify, addToCart })
             </form>
           )}
           {role === 'BUYER' && <button type="button" className="wish" aria-pressed={wished} onClick={toggleWish}>{wished ? '찜 해제' : '찜하기'}</button>}
+          {role === 'BUYER' && <ReportForm id={id} token={token} run={run} notify={notify} />}
           {!role && <p><a href="#login">로그인</a> 후 구매할 수 있습니다.</p>}
         </div>
       </div>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ForgotPassword, Linked, Login, MyPage, Notifications, OAuthDone, OAuthFailed, ResetPassword, VerifyEmail } from './Account.jsx';
-import { AdminCoupons, AdminMembers, AdminOrders, AdminProducts, AdminRefunds, AdminSellers, AdminSettlements } from './Admin.jsx';
+import { AdminCoupons, AdminMembers, AdminOrders, AdminProducts, AdminReports, AdminRefunds, AdminSellers, AdminSettlements } from './Admin.jsx';
 import { api } from './common.jsx';
 import { SellerProducts, SellerQuestions, SellerReturns, SellerSales, Settlements } from './Seller.jsx';
 import { Cart, finishRedirect, Orders, ProductDetail, Products, Wishes } from './Shop.jsx';
@@ -9,7 +9,7 @@ import { Cart, finishRedirect, Orders, ProductDetail, Products, Wishes } from '.
 const MENU = {
   BUYER: [['', '전체 상품'], ['orders', '주문내역'], ['wishes', '찜']],
   SELLER: [['', '전체 상품'], ['seller-products', '상품관리'], ['sales', '판매내역'], ['returns', '반품·교환'], ['questions', '문의'], ['settlements', '정산내역']],
-  ADMIN: [['', '전체 상품'], ['admin', '정산 관리'], ['admin-orders', '주문'], ['admin-refunds', '환불'], ['admin-coupons', '쿠폰'], ['admin-sellers', '입점'], ['admin-members', '회원'], ['admin-products', '상품 관리']],
+  ADMIN: [['', '전체 상품'], ['admin', '정산 관리'], ['admin-orders', '주문'], ['admin-refunds', '환불'], ['admin-coupons', '쿠폰'], ['admin-sellers', '입점'], ['admin-members', '회원'], ['admin-products', '상품 관리'], ['admin-reports', '신고']],
 };
 
 function parseHash() {
@@ -145,6 +145,7 @@ export default function App() {
     'admin-sellers': <AdminSellers {...shared} />,
     'admin-members': <AdminMembers {...shared} />,
     'admin-products': <AdminProducts {...shared} />,
+    'admin-reports': <AdminReports {...shared} />,
     mypage: <MyPage {...shared} />,
     notifications: <Notifications {...shared} />,
     forgot: <ForgotPassword {...shared} />,

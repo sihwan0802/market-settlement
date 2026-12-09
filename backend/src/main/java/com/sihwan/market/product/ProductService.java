@@ -119,13 +119,14 @@ public class ProductService {
 
     /** 관리자가 상품을 숨긴다. 판매자에게 알리고, 선착순 재고 선점과 캐시도 비운다. */
     @Transactional
-    public void block(long id, String reason) {
+    public boolean block(long id, String reason) {
         if (products.block(id, reason) == 0) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "없거나 이미 숨겨진 상품입니다");
+            return false;
         }
         notifications.toSellerOfProduct(id, "상품이 관리자에 의해 숨겨졌습니다: " + reason, "seller-products");
         cache.evictAfterCommit(id);
         reservation.invalidateAfterCommit(id);
+        return true;
     }
 
     @Transactional

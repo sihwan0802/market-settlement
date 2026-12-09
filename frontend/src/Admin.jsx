@@ -210,6 +210,95 @@ export function AdminReports({ token, run, fail, notify }) {
   );
 }
 
+export function AdminNotices({ token, run, fail, notify }) {
+  const list = usePage('/api/notices', { token, fail });
+  const [editing, setEditing] = useState(null); // 수정 중인 공지, 새 글이면 {}
+
+  const save = (e) => {
+    e.preventDefault();
+    const body = Object.fromEntries(new FormData(e.target));
+    run(async () => {
+      await api(editing.id ? `/api/admin/notices/${editing.id}` : '/api/admin/notices', { method: editing.id ? 'PUT' : 'POST', token, body });
+      setEditing(null);
+      list.reload();
+      notify('공지를 저장했습니다.');
+    });
+  };
+  const remove = (n) => window.confirm(`"${n.title}" 공지를 지울까요?`) && run(async () => {
+    await api(`/api/admin/notices/${n.id}`, { method: 'DELETE', token });
+    list.reload();
+  });
+
+  return (
+    <section>
+      <h2>공지 관리</h2>
+      {editing ? (
+        <form className="stack" onSubmit={save}>
+          <label>제목<input name="title" maxLength={100} defaultValue={editing.title} required autoFocus /></label>
+          <label>내용<textarea name="body" maxLength={2000} rows={6} defaultValue={editing.body} required /></label>
+          <button className="primary">저장</button>
+        </form>
+      ) : <button onClick={() => setEditing({})}>새 공지</button>}
+      <Table head={['등록일', '제목', '']} rows={list.rows} empty="공지가 없습니다.">
+        {(n) => (
+          <tr key={n.id}>
+            <td>{dateTime(n.createdAt)}</td>
+            <td>{n.title}</td>
+            <td className="actions"><button onClick={() => setEditing(n)}>수정</button><button onClick={() => remove(n)}>삭제</button></td>
+          </tr>
+        )}
+      </Table>
+      <Pager {...list} />
+    </section>
+  );
+}
+
+export function AdminInquiries({ token, run, fail, notify }) {
+  const list = usePage('/api/admin/inquiries?status=OPEN', { token, fail });
+  const [target, setTarget] = useState(null);
+
+  const answer = (e, id) => {
+    e.preventDefault();
+    const body = Object.fromEntries(new FormData(e.target));
+    run(async () => {
+      await api(`/api/admin/inquiries/${id}/answer`, { method: 'POST', token, body });
+      setTarget(null);
+      list.reload();
+      notify('답변했습니다.');
+    });
+  };
+
+  return (
+    <section>
+      <h2>고객 문의</h2>
+      <Table head={['등록일', '회원', '제목', '내용', '']} rows={list.rows} empty="답변할 문의가 없습니다.">
+        {(i) => (
+          <Fragment key={i.id}>
+            <tr>
+              <td>{dateTime(i.createdAt)}</td>
+              <td>{i.email}</td>
+              <td>{i.title}</td>
+              <td>{i.body}</td>
+              <td className="actions"><button onClick={() => setTarget(target === i.id ? null : i.id)} aria-expanded={target === i.id}>답변</button></td>
+            </tr>
+            {target === i.id && (
+              <tr>
+                <td colSpan={5}>
+                  <form className="stack" onSubmit={(e) => answer(e, i.id)}>
+                    <label>답변<textarea name="answer" maxLength={1000} rows={3} required autoFocus /></label>
+                    <button className="primary">답변하기</button>
+                  </form>
+                </td>
+              </tr>
+            )}
+          </Fragment>
+        )}
+      </Table>
+      <Pager {...list} />
+    </section>
+  );
+}
+
 export function AdminCoupons({ token, run, fail, notify }) {
   const [rows, setRows] = useState(null);
   const [type, setType] = useState('FIXED');

@@ -17,7 +17,7 @@ public class SellerSettlementController {
         this.mapper = mapper;
     }
 
-    // ponytail: 최근 60건 고정. 더 오래된 정산을 볼 화면이 생기면 페이징을 붙인다
+    // 최근 60건 고정. 더 오래된 정산을 볼 화면이 생기면 페이징을 붙인다
     @GetMapping
     public List<SettlementView> list(@AuthenticationPrincipal Jwt jwt) {
         return mapper.findByMember(Long.parseLong(jwt.getSubject()));

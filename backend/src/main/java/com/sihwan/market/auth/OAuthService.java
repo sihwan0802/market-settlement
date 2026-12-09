@@ -74,7 +74,7 @@ public class OAuthService {
             }
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 다른 계정에 연결된 소셜 계정입니다");
         }
-        // ponytail: 동시에 서로 다른 두 소셜 계정을 연결하면 둘 다 붙을 수 있다. 막으려면 (member_id, provider) 유니크 추가
+        // 동시에 서로 다른 두 소셜 계정을 연결하면 둘 다 붙을 수 있다. 막으려면 (member_id, provider) 유니크 추가
         if (members.findProviders(memberId).contains(provider)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 같은 종류의 소셜 계정이 연결돼 있습니다");
         }

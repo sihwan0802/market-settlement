@@ -122,6 +122,19 @@ class AuthIntegrationTest {
     }
 
     @Test
+    void logout_invalidates_tokens_issued_before_but_login_again_works() throws Exception {
+        String email = UUID.randomUUID() + "@test.com";
+        send("/api/auth/signup", signupBody(email, "BUYER", null), 201);
+        String token = login(email, "password123");
+
+        call(post("/api/me/logout"), token, "", 204);
+
+        mvc.perform(get("/api/me").header("Authorization", "Bearer " + token)).andExpect(status().isUnauthorized());
+        String again = login(email, "password123");
+        mvc.perform(get("/api/me").header("Authorization", "Bearer " + again)).andExpect(status().isOk());
+    }
+
+    @Test
     void withdrawn_buyer_cannot_login_but_orders_and_row_remain() throws Exception {
         String email = UUID.randomUUID() + "@test.com";
         send("/api/auth/signup", signupBody(email, "BUYER", null), 201);

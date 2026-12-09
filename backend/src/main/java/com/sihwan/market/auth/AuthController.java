@@ -69,6 +69,12 @@ public class AuthController {
         return auth.login(req);
     }
 
+    @PostMapping("/api/me/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void logout(@AuthenticationPrincipal Jwt jwt) {
+        members.bumpTokenVersion(Long.parseLong(jwt.getSubject()));
+    }
+
     @PutMapping("/api/me/password")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void changePassword(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody PasswordChangeRequest req) {

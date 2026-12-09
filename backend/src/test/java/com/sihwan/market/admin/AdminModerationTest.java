@@ -72,6 +72,22 @@ class AdminModerationTest {
         send(get("/api/products/" + id), null, null, 200);
     }
 
+    @Test
+    void suspending_a_seller_hides_all_their_products() throws Exception {
+        String seller = login(signup("SELLER"));
+        String admin = admin();
+        long id = json.readTree(mvc.perform(post("/api/products").header("Authorization", "Bearer " + seller)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"가게상품\",\"price\":1000,\"stock\":3,\"flashSale\":false}"))
+                .andReturn().getResponse().getContentAsString()).get("id").asLong();
+        long memberId = jdbc.queryForObject("SELECT member_id FROM seller WHERE id = "
+                + jdbc.queryForObject("SELECT seller_id FROM product WHERE id = ?", Long.class, id), Long.class);
+        send(get("/api/products/" + id), null, null, 200);
+
+        send(post("/api/admin/members/" + memberId + "/suspend"), admin, "{\"reason\":\"사기\"}", 204);
+
+        send(get("/api/products/" + id), null, null, 404);
+    }
+
     private String signup(String role) throws Exception {
         String email = UUID.randomUUID() + "@test.com";
         send(post("/api/auth/signup"), null, "{\"email\":\"%s\",\"password\":\"password123\",\"name\":\"t\",\"role\":\"%s\",\"storeName\":\"가게\"}"

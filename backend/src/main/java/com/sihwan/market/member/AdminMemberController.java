@@ -3,7 +3,9 @@ package com.sihwan.market.member;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import com.sihwan.market.product.ProductService;
 import java.util.List;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -21,9 +23,11 @@ public class AdminMemberController {
     public record SuspendRequest(@NotBlank @Size(max = 200) String reason) {}
 
     private final AdminMemberMapper members;
+    private final ProductService products;
 
-    public AdminMemberController(AdminMemberMapper members) {
+    public AdminMemberController(AdminMemberMapper members, ProductService products) {
         this.members = members;
+        this.products = products;
     }
 
     @GetMapping("/api/admin/members")
@@ -36,12 +40,15 @@ public class AdminMemberController {
         return members.find(pattern, safeSize, Math.max(page, 0) * safeSize);
     }
 
+    /** 판매자를 정지하면 상품도 모두 숨긴다. 정지를 풀어도 상품은 판매자가 다시 판매중으로 바꿔야 한다. */
     @PostMapping("/api/admin/members/{id}/suspend")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
     public void suspend(@PathVariable long id, @Valid @RequestBody SuspendRequest req) {
         if (members.suspend(id, req.reason().strip()) == 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "정지할 수 없는 회원입니다(관리자, 탈퇴, 이미 정지)");
         }
+        products.hideAllOfSeller(id);
     }
 
     @PostMapping("/api/admin/members/{id}/unsuspend")

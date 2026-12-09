@@ -56,7 +56,7 @@ public interface ReviewMapper {
     @Select("SELECT content_type, data FROM review_image WHERE id = #{id}")
     Optional<Photo> findPhoto(@Param("id") long id);
 
-    // ponytail: 볼 때마다 집계한다. 리뷰가 많아지면 상품에 합계와 건수를 저장
+    // 볼 때마다 집계한다. 리뷰가 많아지면 상품에 합계와 건수를 저장
     @Select("SELECT COALESCE(round(avg(rating), 1), 0)::float8 AS average, count(*) AS count "
             + "FROM review WHERE product_id = #{productId}")
     Summary summary(@Param("productId") long productId);

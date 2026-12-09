@@ -14,7 +14,7 @@ public interface ProductMapper {
             // 옵션이 있으면 옵션 재고의 합, 없으면 상품 재고
             + "COALESCE((SELECT sum(po.stock) FROM product_option po WHERE po.product_id = p.id AND po.active), i.stock)::int AS stock, "
             + "p.description, p.image_url, s.store_name, p.category, "
-            // ponytail: 볼 때마다 집계한다. 상품과 리뷰가 많아지면 상품에 평점·건수·판매량을 저장
+            // 볼 때마다 집계한다. 상품과 리뷰가 많아지면 상품에 평점·건수·판매량을 저장
             + "(SELECT COALESCE(round(avg(rv.rating), 1), 0)::float8 FROM review rv WHERE rv.product_id = p.id) AS rating, "
             + "(SELECT count(*) FROM review rv WHERE rv.product_id = p.id) AS review_count";
     // 인기는 결제된 수량. 취소한 주문과 환불한 항목은 뺀다
@@ -41,7 +41,7 @@ public interface ProductMapper {
     @Select("SELECT " + COLUMNS + FROM + "WHERE p.id = #{id}")
     Optional<Product> findById(@Param("id") long id);
 
-    // ponytail: 검색은 앞뒤 와일드카드라 인덱스를 못 탄다. 상품이 많아지면 pg_trgm 인덱스
+    // 검색은 앞뒤 와일드카드라 인덱스를 못 탄다. 상품이 많아지면 pg_trgm 인덱스
     @Select("<script>SELECT " + COLUMNS + FROM + "WHERE p.status != 'HIDDEN' "
             + "<if test='pattern != null'>AND p.name ILIKE #{pattern} </if>"
             + "<if test='sellerId != null'>AND p.seller_id = #{sellerId} </if>"

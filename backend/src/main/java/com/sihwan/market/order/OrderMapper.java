@@ -39,8 +39,11 @@ public interface OrderMapper {
     @Update("UPDATE orders SET status = 'PAID' WHERE id = #{id} AND status = 'CREATED'")
     int markPaid(@Param("id") long id);
 
-    @Select("SELECT id FROM orders WHERE status = 'CREATED' AND ordered_at < now() - make_interval(mins => #{minutes})")
-    List<Long> findExpiredIds(@Param("minutes") int minutes);
+    // 선착순 상품이 하나라도 들어 있는 주문은 flashMinutes, 나머지는 minutes가 지나면 만료
+    @Select("SELECT o.id FROM orders o WHERE o.status = 'CREATED' AND o.ordered_at < now() - make_interval(mins => "
+            + "CASE WHEN EXISTS (SELECT 1 FROM order_item oi JOIN product p ON p.id = oi.product_id "
+            + "WHERE oi.order_id = o.id AND p.flash_sale) THEN #{flashMinutes} ELSE #{minutes} END)")
+    List<Long> findExpiredIds(@Param("minutes") int minutes, @Param("flashMinutes") int flashMinutes);
 
     @Update("UPDATE orders SET status = 'CANCELED' WHERE id = #{id} AND status = 'CREATED'")
     int cancel(@Param("id") long id);

@@ -62,6 +62,8 @@ app:
   payment:
     cancel-retry-after-minutes: 10
     cancel-retry-check-ms: 60000
+    stuck-alert-after-minutes: 60 # 자동 복구로도 이만큼 안 풀리면 관리자에게 알림
+    stuck-alert-check-ms: 600000
   refund:
     recover-after-minutes: 10
     recover-check-ms: 60000

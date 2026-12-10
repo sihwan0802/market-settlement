@@ -21,6 +21,14 @@ public interface NotificationMapper {
     @Insert("INSERT INTO notification (member_id, message, link) VALUES (#{memberId}, #{message}, #{link})")
     void toMember(@Param("memberId") long memberId, @Param("message") String message, @Param("link") String link);
 
+    // 관리자에게 보낸다. 같은 접두어의 알림을 최근 hours시간 안에 받았으면 다시 보내지 않는다 (경고가 계속 쌓이지 않게)
+    @Insert("INSERT INTO notification (member_id, message, link) "
+            + "SELECT m.id, #{message}, #{link} FROM member m WHERE m.role = 'ADMIN' AND m.withdrawn_at IS NULL "
+            + "AND NOT EXISTS (SELECT 1 FROM notification n WHERE n.member_id = m.id AND n.message LIKE #{prefix} || '%' "
+            + "AND n.created_at > now() - make_interval(hours => #{hours}))")
+    int toAdminsOnce(@Param("prefix") String prefix, @Param("message") String message, @Param("link") String link,
+                     @Param("hours") int hours);
+
     @Insert("INSERT INTO notification (member_id, message, link) "
             + "SELECT buyer_id, #{message}, #{link} FROM orders WHERE id = #{orderId}")
     void toBuyerOfOrder(@Param("orderId") long orderId, @Param("message") String message, @Param("link") String link);

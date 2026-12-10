@@ -2,6 +2,7 @@ package com.sihwan.market.order;
 
 import com.sihwan.market.benefit.CouponMapper;
 import com.sihwan.market.benefit.PointMapper;
+import com.sihwan.market.product.ProductCache;
 import com.sihwan.market.product.StockReservation;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -19,12 +20,14 @@ public class OrderExpiryService {
     private final StockReservation reservation;
     private final CouponMapper coupons;
     private final PointMapper points;
+    private final ProductCache cache;
 
     public OrderExpiryService(OrderMapper orders, TransactionTemplate tx, StockReservation reservation,
-                              CouponMapper coupons, PointMapper points,
+                              CouponMapper coupons, PointMapper points, ProductCache cache,
                               @Value("${app.order.expire-minutes}") int expireMinutes,
                               @Value("${app.order.flash-expire-minutes}") int flashExpireMinutes) {
         this.flashExpireMinutes = flashExpireMinutes;
+        this.cache = cache;
         this.coupons = coupons;
         this.points = points;
         this.reservation = reservation;
@@ -49,7 +52,10 @@ public class OrderExpiryService {
             coupons.restoreByOrder(id);
             points.recordRestoreUnpaid(id); // 잔액을 올리기 전에, 기록할 금액이 남아 있을 때
             points.restoreUnpaid(id);
-            orders.findProductIds(id).forEach(reservation::invalidateAfterCommit);
+            orders.findProductIds(id).forEach(productId -> {
+                reservation.invalidateAfterCommit(productId);
+                cache.evictDetailAfterCommit(productId);
+            });
             return true;
         }));
     }

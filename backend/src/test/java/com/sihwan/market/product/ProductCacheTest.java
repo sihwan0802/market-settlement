@@ -75,6 +75,26 @@ class ProductCacheTest {
     }
 
     @Test
+    void detail_stock_is_refreshed_right_after_an_order() throws Exception {
+        String seller = sellerToken();
+        long id = createProduct(seller, "재고 확인");
+        mvc.perform(get("/api/products/" + id)).andExpect(jsonPath("$.stock").value(5));
+        assertNotNull(redis.opsForValue().get("product:" + id));
+
+        String email = UUID.randomUUID() + "@test.com";
+        mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"email\":\"%s\",\"password\":\"password123\",\"name\":\"b\",\"role\":\"BUYER\",\"storeName\":null}"
+                        .formatted(email))).andExpect(status().isCreated());
+        String buyer = "Bearer " + json.readTree(mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"%s\",\"password\":\"password123\"}".formatted(email)))
+                .andReturn().getResponse().getContentAsString()).get("accessToken").asString();
+        mvc.perform(post("/api/orders").header("Authorization", buyer).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"items\":[{\"productId\":%d,\"quantity\":2}]}".formatted(id))).andExpect(status().isCreated());
+
+        mvc.perform(get("/api/products/" + id)).andExpect(jsonPath("$.stock").value(3));
+    }
+
+    @Test
     void hidden_product_is_not_served_from_cache() throws Exception {
         String seller = sellerToken();
         long id = createProduct(seller, "숨길 상품");

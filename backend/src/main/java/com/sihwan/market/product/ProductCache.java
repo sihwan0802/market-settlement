@@ -78,6 +78,30 @@ public class ProductCache {
         }
     }
 
+    /**
+     * 재고가 바뀐 주문·취소용. 상세만 지우고 목록 캐시는 그대로 둔다(주문마다 목록을 비우면 캐시 이득이 사라진다).
+     * 목록의 재고는 TTL 안에서 늦게 보일 수 있고, 주문은 항상 DB 재고로 검사한다.
+     */
+    public void evictDetailAfterCommit(long id) {
+        Runnable evict = () -> {
+            try {
+                redis.delete(detailKey(id));
+            } catch (RuntimeException e) {
+                failed("evict detail", e);
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    evict.run();
+                }
+            });
+        } else {
+            evict.run();
+        }
+    }
+
     // 목록 키에 버전을 넣어 두고 쓰기마다 버전을 올려, 목록 캐시 전체를 한 번에 무효화한다
     private void evict(long id) {
         try {

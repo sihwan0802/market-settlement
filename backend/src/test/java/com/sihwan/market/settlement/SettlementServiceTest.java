@@ -106,6 +106,23 @@ class SettlementServiceTest {
     }
 
     @Test
+    void items_over_one_insert_batch_are_all_saved_and_consistent() {
+        long s = seller("0.1000");
+        long p = product(s);
+        for (int i = 0; i < 1205; i++) { // 한 번에 넣는 1000행을 넘는다
+            paidItem(s, p, 100, "2020-02-01 10:00:00+09");
+        }
+
+        service.settle(LocalDate.of(2020, 2, 1));
+
+        Map<String, Object> st = settlement(s, LocalDate.of(2020, 2, 1));
+        assertEquals(120500L, st.get("gross_sales"));
+        assertEquals(1205, jdbc.queryForObject("SELECT count(*) FROM settlement_item WHERE settlement_id = ?",
+                Integer.class, st.get("id")));
+        assertTrue(service.findInconsistent().stream().noneMatch(id -> id == ((Number) st.get("id")).longValue()));
+    }
+
+    @Test
     void detects_settlements_that_no_longer_match_the_source_data() {
         LocalDate day = LocalDate.of(2020, 2, 10);
         long s1 = seller("0.1000");

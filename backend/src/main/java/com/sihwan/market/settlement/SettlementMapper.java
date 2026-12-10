@@ -65,10 +65,11 @@ public interface SettlementMapper {
                         @Param("gross") long gross, @Param("refund") long refund,
                         @Param("feeRate") BigDecimal feeRate, @Param("fee") long fee, @Param("net") long net, @Param("shipping") long shipping);
 
-    @Update("INSERT INTO settlement_item (settlement_id, source_type, source_id, amount) "
-            + "VALUES (#{settlementId}, #{type}, #{sourceId}, #{amount})")
-    void insertItem(@Param("settlementId") long settlementId, @Param("type") String type,
-                    @Param("sourceId") long sourceId, @Param("amount") long amount);
+    // 한 문장에 여러 행. 호출하는 쪽에서 너무 길지 않게 나눠 보낸다 (파라미터 수 제한)
+    @Update("<script>INSERT INTO settlement_item (settlement_id, source_type, source_id, amount) VALUES "
+            + "<foreach collection='lines' item='l' separator=','>(#{settlementId}, #{l.type}, #{l.id}, #{l.amount})</foreach>"
+            + "</script>")
+    void insertItems(@Param("settlementId") long settlementId, @Param("lines") List<SettlementLine> lines);
 
     // 날짜(KST) 범위 조건. from, to는 포함이고 비우면 거르지 않는다. 합계를 만들기 전에 범위 밖 원천을 걸러 훑는 양을 줄인다
     String PAID_IN = "<if test='from != null'>AND p.paid_at &gt;= #{from}::date::timestamp AT TIME ZONE 'Asia/Seoul' </if>"

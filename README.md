@@ -90,7 +90,7 @@ erDiagram
 ## API 개요
 | 영역 | 엔드포인트 |
 | --- | --- |
-| 인증·회원 | `POST /api/auth/signup`, `POST /api/auth/login`, `GET /api/me`, `PUT /api/me/password`, `POST /api/me/withdraw` |
+| 인증·회원 | `POST /api/auth/signup`, `POST /api/auth/login`, `GET /api/me`, `PUT /api/me/password`, `POST /api/me/logout`, `POST /api/me/withdraw` |
 | 상품 (판매자 쓰기, 조회는 공개) | `POST /api/products`, `GET /api/products?q=&category=&minPrice=&maxPrice=&sort=`, 가게별 `?seller=`, `GET /api/products/{id}`, `PUT`, `DELETE`, 내 상품 `GET /api/seller/products` |
 | 주문 (구매자) | `POST /api/orders`, `GET /api/orders`, `GET /api/orders/{id}`, 결제 전 취소 `POST /api/orders/{id}/cancel`, 판매자 주문 `GET /api/seller/orders` |
 | 배송 | 발송 `POST /api/seller/orders/items/{itemId}/ship`, 수령확인 `POST /api/orders/{id}/items/{itemId}/receive` (발송한 항목은 바로 환불할 수 없다) |
@@ -108,6 +108,10 @@ erDiagram
 | 쿠폰·적립금 | 내 쿠폰 `GET/POST /api/me/coupons`(코드 등록), `GET /api/me/points`, 주문 시 `memberCouponId`·`usePoints`, 관리자 `GET/POST /api/admin/coupons` |
 | 배송비 | `GET/PUT /api/seller/shipping-policy`, `GET /api/products/{id}/shipping`, 주문 전 금액 `POST /api/orders/quote` |
 | 주문·환불 (관리자) | `GET /api/admin/orders`, `GET /api/admin/refunds` |
+| 입점 심사 | 판매자 `GET/PUT /api/seller/application`, 관리자 `GET /api/admin/sellers`, `POST /api/admin/sellers/{id}/approve`, `/reject` |
+| 회원·상품 관리 (관리자) | `GET /api/admin/members`, `POST /{id}/suspend`, `/unsuspend`, `GET /api/admin/products`, `POST /{id}/block`, `/unblock` |
+| 신고 | 구매자 `POST /api/products/{id}/reports`, 관리자 `GET /api/admin/reports`, `POST /{id}/dismiss`, `/block` |
+| 공지·문의 | `GET /api/notices`, 관리자 `POST/PUT/DELETE /api/admin/notices`, 내 문의 `GET/POST /api/me/inquiries`, 관리자 `GET /api/admin/inquiries`, `POST /{id}/answer` |
 
 ## 실행 방법
 필요한 것: Docker (앱 실행은 JDK 없이 가능), 테스트는 JDK 21과 Docker.
@@ -143,6 +147,7 @@ cd frontend && npm ci && npm run dev   # http://localhost:5173, /api 는 8080으
 
 ## 문서
 - [AS-IS 분석](docs/AS-IS.md), [TO-BE](docs/TO-BE.md), [PRD](docs/PRD.md)
+- [기능 정리](docs/features.md), [화면 흐름](docs/screens.md), [백엔드 구조](docs/backend.md)
 - [ERD와 도메인 결정](docs/ERD.md)
 - [성능 측정](docs/performance.md)
 - [배포와 모니터링](docs/deploy.md)

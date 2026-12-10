@@ -20,6 +20,10 @@
 ## ER 다이어그램
 ```mermaid
 erDiagram
+    PRODUCT ||--o{ PRODUCT_REPORT : "reported by"
+    MEMBER ||--o{ PRODUCT_REPORT : files
+    MEMBER ||--o{ INQUIRY : asks
+    REVIEW ||--o{ REVIEW_IMAGE : has
     MEMBER ||--o{ MEMBER_OAUTH : links
     MEMBER ||--o{ EMAIL_TOKEN : owns
     MEMBER ||--o{ NOTIFICATION : receives
@@ -149,6 +153,14 @@ erDiagram
 리뷰는 주문 항목당 한 건(`review.order_item_id` 유니크, 수령확인 뒤에만), 문의는 `question(product_id, member_id, content, answer)`.
 
 상품 사진은 `image(member_id, content_type, data)`에 저장하고 `product.image_url`이 `/api/images/{id}`를 가리킨다.
+
+## 정지·숨기기·신고·공지·문의
+- 회원 정지: `member.suspended_at`, `suspend_reason`. 정지된 회원은 로그인과 이미 받은 토큰이 막힌다. 관리자는 정지할 수 없다.
+- 상품 숨기기: `product.blocked`, `block_reason`. 숨기면 `status`를 `HIDDEN`으로 바꾸고, 수정할 때 `blocked`이면 상태를 바꾸지 못한다. 해제하면 `ON_SALE`로 돌아간다(이전 상태는 저장하지 않는다). 판매자를 정지하거나 탈퇴시킬 때는 그 가게 상품을 모두 `HIDDEN`으로 바꾼다.
+- 신고 `product_report(product_id, reporter_id, reason, detail, status)`: 회원당 상품 하나에 한 번만(유니크). 사유는 `FAKE|ILLEGAL|SPAM|ETC`, 상태는 `OPEN → RESOLVED(상품 숨김) | DISMISSED(기각)`. 숨기면 같은 상품의 열린 신고가 함께 닫힌다.
+- 공지 `notice(title, body)`는 누구나 읽고 관리자만 쓴다. 고객 문의 `inquiry(member_id, title, body, status, answer)`는 상품 문의(`question`)와 별개로 사이트 전체에 대한 문의이며, 답하면 `ANSWERED`로 바뀌고 알림이 간다. 답변 대기는 회원당 5건까지.
+- 입점 심사: `seller.status`는 `PENDING → APPROVED | REJECTED`. 반려되면 정보를 고쳐 다시 `PENDING`이 된다.
+- 판매자 탈퇴: 회원은 비식별 처리하고 `seller`의 대표자·연락처만 지운다. 가게 이름·사업자번호는 거래 기록 보존용으로 남긴다.
 
 ## 상품 옵션
 - 옵션이 있는 상품은 재고를 `product_option`에서 차감·복구하고, 단가는 상품 가격 + 추가금이다.

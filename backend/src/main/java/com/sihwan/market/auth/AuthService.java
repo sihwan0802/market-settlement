@@ -30,6 +30,7 @@ public class AuthService {
     private static final Duration TOKEN_TTL = Duration.ofHours(1);
 
     private final MemberMapper members;
+    private final TokenVersionCache tokenVersions;
     private final BuyerListMapper buyerLists;
     private final PasswordEncoder encoder;
     private final JwtEncoder jwtEncoder;
@@ -39,7 +40,9 @@ public class AuthService {
     private final LoginLock loginLock;
 
     public AuthService(MemberMapper members, BuyerListMapper buyerLists, PasswordEncoder encoder, JwtEncoder jwtEncoder,
-                       SellerService sellers, SellerMapper sellerMapper, ProductService products, LoginLock loginLock) {
+                       SellerService sellers, SellerMapper sellerMapper, ProductService products, LoginLock loginLock,
+                       TokenVersionCache tokenVersions) {
+        this.tokenVersions = tokenVersions;
         this.loginLock = loginLock;
         this.sellers = sellers;
         this.sellerMapper = sellerMapper;
@@ -74,6 +77,7 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "새 비밀번호가 기존과 같습니다");
         }
         members.updatePassword(m.id(), encoder.encode(req.newPassword()));
+        tokenVersions.evictAfterCommit(m.id());
     }
 
     @Transactional
@@ -96,6 +100,7 @@ public class AuthService {
         buyerLists.deleteWishes(m.id());
         members.deleteOauth(m.id()); // 소셜 계정 연결도 끊는다
         members.withdraw(m.id());
+        tokenVersions.evictAfterCommit(m.id());
     }
 
     /** 되돌리기 어려운 작업 전의 본인 확인. 소셜 계정은 비밀번호가 없어서 로그인 토큰만으로 확인한다. */

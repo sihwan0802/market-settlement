@@ -27,8 +27,11 @@ public class AuthController {
     private final AuthService auth;
     private final EmailTokenService emailTokens;
     private final MemberMapper members;
+    private final TokenVersionCache tokenVersions;
 
-    public AuthController(AuthService auth, EmailTokenService emailTokens, MemberMapper members) {
+    public AuthController(AuthService auth, EmailTokenService emailTokens, MemberMapper members,
+                          TokenVersionCache tokenVersions) {
+        this.tokenVersions = tokenVersions;
         this.auth = auth;
         this.emailTokens = emailTokens;
         this.members = members;
@@ -72,7 +75,9 @@ public class AuthController {
     @PostMapping("/api/me/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void logout(@AuthenticationPrincipal Jwt jwt) {
-        members.bumpTokenVersion(Long.parseLong(jwt.getSubject()));
+        long id = Long.parseLong(jwt.getSubject());
+        members.bumpTokenVersion(id);
+        tokenVersions.evictAfterCommit(id);
     }
 
     @PutMapping("/api/me/password")

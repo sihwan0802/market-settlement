@@ -25,12 +25,14 @@ public class EmailTokenService {
 
     private final EmailTokenMapper tokens;
     private final MemberMapper members;
+    private final TokenVersionCache tokenVersions;
     private final AuthMailer mailer;
     private final PasswordEncoder encoder;
     private final String baseUrl;
 
     public EmailTokenService(EmailTokenMapper tokens, MemberMapper members, AuthMailer mailer,
-                             PasswordEncoder encoder, @Value("${app.base-url}") String baseUrl) {
+                             PasswordEncoder encoder, @Value("${app.base-url}") String baseUrl, TokenVersionCache tokenVersions) {
+        this.tokenVersions = tokenVersions;
         this.tokens = tokens;
         this.members = members;
         this.mailer = mailer;
@@ -79,6 +81,7 @@ public class EmailTokenService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "탈퇴한 회원입니다");
         }
         tokens.invalidate(memberId, "RESET");
+        tokenVersions.evictAfterCommit(memberId);
         // 메일 링크로 비밀번호를 바꿀 수 있었다는 것은 이메일 주인이라는 뜻이다
         members.markVerified(memberId);
     }

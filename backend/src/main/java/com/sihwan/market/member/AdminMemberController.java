@@ -1,5 +1,6 @@
 package com.sihwan.market.member;
 
+import com.sihwan.market.auth.TokenVersionCache;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -24,8 +25,10 @@ public class AdminMemberController {
 
     private final AdminMemberMapper members;
     private final ProductService products;
+    private final TokenVersionCache tokenVersions;
 
-    public AdminMemberController(AdminMemberMapper members, ProductService products) {
+    public AdminMemberController(AdminMemberMapper members, ProductService products, TokenVersionCache tokenVersions) {
+        this.tokenVersions = tokenVersions;
         this.members = members;
         this.products = products;
     }
@@ -49,6 +52,7 @@ public class AdminMemberController {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "정지할 수 없는 회원입니다(관리자, 탈퇴, 이미 정지)");
         }
         products.hideAllOfSeller(id);
+        tokenVersions.evictAfterCommit(id);
     }
 
     @PostMapping("/api/admin/members/{id}/unsuspend")
@@ -57,5 +61,6 @@ public class AdminMemberController {
         if (members.unsuspend(id) == 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "정지된 회원이 아닙니다");
         }
+        tokenVersions.evictAfterCommit(id);
     }
 }

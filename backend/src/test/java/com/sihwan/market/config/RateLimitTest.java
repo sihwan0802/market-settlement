@@ -64,6 +64,15 @@ class RateLimitTest {
                 .andReturn().getResponse().getStatus();
     }
 
+    // 직전 구간에 많이 요청했다면 새 구간이 막 시작해도 바로 한도에 걸린다 (고정 구간이면 통과했을 요청)
+    @Test
+    void requests_just_after_a_busy_window_are_still_limited() throws Exception {
+        String email = UUID.randomUUID() + "@test.com";
+        long previous = System.currentTimeMillis() / 60_000 - 1;
+        redis.opsForValue().set("rate:/api/auth/login:127.0.0.1:" + previous, "1000");
+        assertEquals(429, login(email).getResponse().getStatus());
+    }
+
     @Test
     void orders_are_limited_per_user_not_shared() throws Exception {
         String a = token();

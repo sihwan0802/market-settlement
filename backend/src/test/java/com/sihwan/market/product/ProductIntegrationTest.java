@@ -92,6 +92,23 @@ class ProductIntegrationTest {
     }
 
     @Test
+    void seller_can_filter_own_products_by_category() throws Exception {
+        String seller = signupAndLogin("SELLER");
+        createProduct(seller, "기타 상품", 1);
+        mvc.perform(post("/api/products").header("Authorization", seller).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"식품 상품\",\"price\":12000,\"stock\":1,\"flashSale\":false,\"category\":\"FOOD\"}"))
+                .andExpect(status().isCreated());
+
+        mvc.perform(get("/api/seller/products").param("category", "FOOD").header("Authorization", seller))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].name").value("식품 상품"));
+        mvc.perform(get("/api/seller/products").param("category", "FASHION").header("Authorization", seller))
+                .andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/seller/products").header("Authorization", seller))
+                .andExpect(jsonPath("$.length()").value(2));
+    }
+
+    @Test
     void description_and_image_are_saved_kept_and_validated() throws Exception {
         String seller = signupAndLogin("SELLER");
         String res = mvc.perform(post("/api/products").header("Authorization", seller)

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { api, BusinessFields, CATEGORY, dateTime, DELIVERY_STATUS, ORDER_STATUS, Pager, PRODUCT_STATUS, RETURN_REASON, RETURN_STATUS, RETURN_TYPE, SETTLEMENT_STATUS, Table, usePage, won } from './common.jsx';
 
 function ShippingPolicy({ token, run, fail, notify }) {
@@ -117,7 +117,6 @@ function ProductManager({ token, run, fail, notify }) {
   const list = usePage('/api/seller/products' + (category ? `?category=${category}` : ''), { token, fail });
   const [editing, setEditing] = useState(null);
   const [removing, setRemoving] = useState(null);
-  const [optionsOf, setOptionsOf] = useState(null);
 
   // 고른 파일이 있으면 먼저 올리고 그 주소를 쓴다
   const upload = async (file) => {
@@ -153,7 +152,6 @@ function ProductManager({ token, run, fail, notify }) {
         method: 'PUT', token, body: { name, price: Number(price), stock: Number(stock), status, description, imageUrl, category },
       });
       setEditing(null);
-      setOptionsOf(null);
       list.reload();
       notify('상품을 수정했습니다.');
     });
@@ -198,7 +196,8 @@ function ProductManager({ token, run, fail, notify }) {
         <form id="edit" onSubmit={save} />
         <Table head={['상품명', '가격', '재고', '상태', '']} rows={list.rows} empty="등록한 상품이 없습니다.">
           {(p) => (editing?.id === p.id ? (
-            <tr key={p.id}>
+            <Fragment key={p.id}>
+            <tr>
               <td>
                 {field('name', { maxLength: 200, 'aria-label': '상품명' })}
                 <select value={editing.category} aria-label="카테고리" onChange={(e) => setEditing({ ...editing, category: e.target.value })}>{categoryOptions}</select>
@@ -215,9 +214,18 @@ function ProductManager({ token, run, fail, notify }) {
               </td>
               <td className="actions" key="edit">
                 <button form="edit">저장</button>
-                <button type="button" onClick={() => { setEditing(null); setOptionsOf(null); }}>취소</button>
+                <button type="button" onClick={() => setEditing(null)}>취소</button>
               </td>
             </tr>
+            {!p.flashSale && (
+              <tr>
+                <td colSpan={5}>
+                  <Options product={p} token={token} run={run} fail={fail}
+                    notify={(text) => { list.reload(); notify(text); }} onClose={() => setEditing(null)} />
+                </td>
+              </tr>
+            )}
+            </Fragment>
           ) : (
             <tr key={p.id}>
               <td>{p.name}</td>
@@ -233,7 +241,7 @@ function ProductManager({ token, run, fail, notify }) {
                   </>
                 ) : (
                   <>
-                    <button type="button" onClick={() => { setEditing({ ...p }); setOptionsOf(p.flashSale ? null : p); }}>수정</button>
+                    <button type="button" onClick={() => setEditing({ ...p })}>수정</button>
                     <button onClick={() => setRemoving(p.id)}>삭제</button>
                   </>
                 )}
@@ -242,10 +250,6 @@ function ProductManager({ token, run, fail, notify }) {
           ))}
         </Table>
         <Pager {...list} />
-        {optionsOf && (
-          <Options key={optionsOf.id} product={optionsOf} token={token} run={run} fail={fail}
-            notify={(text) => { list.reload(); notify(text); }} onClose={() => setOptionsOf(null)} />
-        )}
       </section>
     </>
   );

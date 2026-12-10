@@ -16,17 +16,17 @@ END $$;
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 CREATE TEMP TABLE seed_hash AS SELECT crypt('password123', gen_salt('bf', 10)) AS h;
 
-INSERT INTO member (email, password_hash, name, role)
-SELECT 'seed-seller-' || g || '@seed.test', h, 'seller' || g, 'SELLER'
+INSERT INTO member (email, password_hash, name, role, email_verified)
+SELECT 'seed-seller-' || g || '@seed.test', h, 'seller' || g, 'SELLER', TRUE
 FROM generate_series(1, 100) g, seed_hash;
 
-INSERT INTO member (email, password_hash, name, role)
-SELECT 'seed-buyer-' || g || '@seed.test', h, 'buyer' || g, 'BUYER'
+INSERT INTO member (email, password_hash, name, role, email_verified)
+SELECT 'seed-buyer-' || g || '@seed.test', h, 'buyer' || g, 'BUYER', TRUE
 FROM generate_series(1, 1000) g, seed_hash;
 
 -- 운영자 계정 (관리자 API 호출용)
-INSERT INTO member (email, password_hash, name, role)
-SELECT 'seed-admin@seed.test', h, 'admin', 'ADMIN' FROM seed_hash;
+INSERT INTO member (email, password_hash, name, role, email_verified)
+SELECT 'seed-admin@seed.test', h, 'admin', 'ADMIN', TRUE FROM seed_hash;
 
 INSERT INTO seller (member_id, store_name, fee_rate)
 SELECT id, 'seed-store-' || n, (ARRAY[0.05, 0.08, 0.10])[1 + n % 3]
@@ -89,8 +89,8 @@ FROM seed_orders o
 JOIN (SELECT order_n, sum(amount) AS total FROM seed_items GROUP BY order_n) t ON t.order_n = o.n
 LEFT JOIN seed_refund_cnt c ON c.order_n = o.n;
 
-INSERT INTO order_item (id, order_id, product_id, seller_id, unit_price, quantity, amount) OVERRIDING SYSTEM VALUE
-SELECT :oib + n, :ob + order_n, product_id, seller_id, unit_price, quantity, amount FROM seed_items;
+INSERT INTO order_item (id, order_id, product_id, seller_id, unit_price, quantity, amount, product_name) OVERRIDING SYSTEM VALUE
+SELECT :oib + n, :ob + order_n, i.product_id, i.seller_id, i.unit_price, i.quantity, i.amount, p.name FROM seed_items i JOIN product p ON p.id = i.product_id;
 
 INSERT INTO payment (id, order_id, portone_payment_id, idempotency_key, amount, status, paid_at) OVERRIDING SYSTEM VALUE
 SELECT :pb + o.n, :ob + o.n, 'seed-pay-' || o.n, 'seed-pay-' || o.n, t.total,

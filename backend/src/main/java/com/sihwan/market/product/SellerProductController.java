@@ -20,8 +20,9 @@ public class SellerProductController {
 
     @GetMapping
     public List<Product> mine(@AuthenticationPrincipal Jwt jwt,
+                              @RequestParam(required = false) String category,
                               @RequestParam(defaultValue = "0") int page,
                               @RequestParam(defaultValue = "20") int size) {
-        return service.mine(Long.parseLong(jwt.getSubject()), page, size);
+        return service.mine(Long.parseLong(jwt.getSubject()), category, page, size);
     }
 }

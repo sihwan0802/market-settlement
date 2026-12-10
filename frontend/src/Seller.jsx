@@ -113,7 +113,8 @@ export function SellerProducts(props) {
 }
 
 function ProductManager({ token, run, fail, notify }) {
-  const list = usePage('/api/seller/products', { token, fail });
+  const [category, setCategory] = useState('');
+  const list = usePage('/api/seller/products' + (category ? `?category=${category}` : ''), { token, fail });
   const [editing, setEditing] = useState(null);
   const [removing, setRemoving] = useState(null);
   const [optionsOf, setOptionsOf] = useState(null);
@@ -152,6 +153,7 @@ function ProductManager({ token, run, fail, notify }) {
         method: 'PUT', token, body: { name, price: Number(price), stock: Number(stock), status, description, imageUrl, category },
       });
       setEditing(null);
+      setOptionsOf(null);
       list.reload();
       notify('상품을 수정했습니다.');
     });
@@ -188,6 +190,11 @@ function ProductManager({ token, run, fail, notify }) {
       </section>
       <section>
         <h2>내 상품</h2>
+        <label className="inline">카테고리
+          <select value={category} onChange={(e) => { setCategory(e.target.value); list.setPage(0); }}>
+            <option value="">전체</option>{categoryOptions}
+          </select>
+        </label>
         <form id="edit" onSubmit={save} />
         <Table head={['상품명', '가격', '재고', '상태', '']} rows={list.rows} empty="등록한 상품이 없습니다.">
           {(p) => (editing?.id === p.id ? (
@@ -206,9 +213,9 @@ function ProductManager({ token, run, fail, notify }) {
                   {Object.entries(PRODUCT_STATUS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </td>
-              <td className="actions">
+              <td className="actions" key="edit">
                 <button form="edit">저장</button>
-                <button type="button" onClick={() => setEditing(null)}>취소</button>
+                <button type="button" onClick={() => { setEditing(null); setOptionsOf(null); }}>취소</button>
               </td>
             </tr>
           ) : (
@@ -217,7 +224,7 @@ function ProductManager({ token, run, fail, notify }) {
               <td className="num">{won(p.price)}</td>
               <td className="num">{p.stock}</td>
               <td>{PRODUCT_STATUS[p.status] ?? p.status}</td>
-              <td className="actions">
+              <td className="actions" key="view">
                 {removing === p.id ? (
                   <>
                     삭제할까요?
@@ -226,8 +233,7 @@ function ProductManager({ token, run, fail, notify }) {
                   </>
                 ) : (
                   <>
-                    <button type="button" onClick={() => setEditing({ ...p })}>수정</button>
-                    {!p.flashSale && <button type="button" onClick={() => setOptionsOf(p)}>옵션</button>}
+                    <button type="button" onClick={() => { setEditing({ ...p }); setOptionsOf(p.flashSale ? null : p); }}>수정</button>
                     <button onClick={() => setRemoving(p.id)}>삭제</button>
                   </>
                 )}

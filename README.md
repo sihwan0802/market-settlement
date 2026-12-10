@@ -87,6 +87,10 @@ erDiagram
 | 모니터링 | Prometheus, Grafana (요청, 응답 시간, JVM, 커넥션 풀, 정산 소요) |
 | 테스트 / 부하 | JUnit, Testcontainers, k6 |
 
+운영 서버의 Grafana 대시보드(최근 1시간, 트래픽이 적은 때). 요청 수, 응답 시간 p50/p95/p99, 5xx 오류율, JVM 힙, GC, CPU, DB 커넥션 풀, 정산 실행을 한 화면에서 본다.
+
+![Grafana 대시보드](docs/images/grafana-dashboard.jpg)
+
 ## API 개요
 | 영역 | 엔드포인트 |
 | --- | --- |

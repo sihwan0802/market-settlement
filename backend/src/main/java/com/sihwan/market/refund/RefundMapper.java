@@ -33,6 +33,9 @@ public interface RefundMapper {
             + "ORDER BY r.payment_id, r.id")
     List<Stuck> findStuck(@Param("minutes") int minutes);
 
+    @Select("SELECT count(*) FROM refund WHERE status = 'REQUESTED' AND requested_at < now() - make_interval(mins => #{minutes})")
+    int countStuck(@Param("minutes") int minutes);
+
     @Select("SELECT COALESCE(sum(amount), 0) FROM refund WHERE payment_id = #{paymentId} AND status = 'COMPLETED'")
     long sumCompleted(@Param("paymentId") long paymentId);
 }

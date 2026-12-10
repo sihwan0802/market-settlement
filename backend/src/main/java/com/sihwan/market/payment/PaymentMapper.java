@@ -36,6 +36,10 @@ public interface PaymentMapper {
             + "AND created_at < now() - make_interval(mins => #{minutes}) ORDER BY id")
     List<Payment> findStuckCancels(@Param("minutes") int minutes);
 
+    @Select("SELECT count(*) FROM payment WHERE status = 'CANCEL_REQUESTED' "
+            + "AND created_at < now() - make_interval(mins => #{minutes})")
+    int countStuckCancels(@Param("minutes") int minutes);
+
     @Select("SELECT paid_at IS NOT NULL FROM payment WHERE id = #{id}")
     boolean hasPaidAt(@Param("id") long id);
 }

@@ -9,6 +9,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +28,7 @@ public class SettlementService {
 
     private static final Logger log = LoggerFactory.getLogger(SettlementService.class);
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+    private static final int ITEM_BATCH = 1000;
 
     private final SettlementMapper mapper;
     private final TransactionTemplate tx;
@@ -140,8 +142,12 @@ public class SettlementService {
         if (id == null) {
             return false;
         }
-        sales.forEach(l -> mapper.insertItem(id, l.type(), l.id(), l.amount()));
-        refunds.forEach(l -> mapper.insertItem(id, l.type(), l.id(), -l.amount()));
+        // 환불은 음수로 담는다. 한 번에 1000행씩 넣어 건건 insert의 왕복을 줄인다
+        List<SettlementLine> items = new ArrayList<>(sales);
+        refunds.forEach(l -> items.add(new SettlementLine(l.id(), -l.amount(), l.shipping(), l.type())));
+        for (int i = 0; i < items.size(); i += ITEM_BATCH) {
+            mapper.insertItems(id, items.subList(i, Math.min(i + ITEM_BATCH, items.size())));
+        }
         return true;
     }
 

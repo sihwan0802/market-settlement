@@ -10,6 +10,7 @@ import com.sihwan.market.order.OrderDtos.StoreQuote;
 import com.sihwan.market.order.OrderDtos.Shipping;
 import com.sihwan.market.member.MemberMapper;
 import com.sihwan.market.product.Product;
+import com.sihwan.market.product.ProductCache;
 import com.sihwan.market.benefit.CouponMapper;
 import com.sihwan.market.benefit.DiscountCalculator;
 import com.sihwan.market.benefit.PointMapper;
@@ -45,6 +46,7 @@ public class OrderService {
     private final NotificationMapper notifications;
     private final MemberMapper members;
     private final boolean verifyRequired;
+    private final ProductCache cache;
 
     private record Line(Product product, ProductOption option, int quantity) {
         long unitPrice() {
@@ -55,7 +57,8 @@ public class OrderService {
     public OrderService(MemberMapper members, @Value("${app.auth.verify-required:true}") boolean verifyRequired,
                         NotificationMapper notifications, OrderMapper orders, ProductMapper products, StockReservation reservation,
                         TransactionTemplate tx, ShippingMapper shipping, ProductOptionMapper options,
-                        DiscountCalculator discounts, CouponMapper coupons, PointMapper points) {
+                        DiscountCalculator discounts, CouponMapper coupons, PointMapper points, ProductCache cache) {
+        this.cache = cache;
         this.discounts = discounts;
         this.coupons = coupons;
         this.points = points;
@@ -175,6 +178,7 @@ public class OrderService {
                 // 예외로 트랜잭션 전체가 롤백되어 앞에서 차감한 재고도 복구된다
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "재고가 부족합니다");
             }
+            cache.evictDetailAfterCommit(p.id()); // 재고가 바뀌었으니 상세 화면의 재고도 바로 갱신
             total += line.unitPrice() * item.quantity();
             subtotals.merge(p.sellerId(), line.unitPrice() * item.quantity(), Long::sum);
             lines.add(line);

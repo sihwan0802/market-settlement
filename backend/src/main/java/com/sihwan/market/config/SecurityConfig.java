@@ -80,7 +80,11 @@ public class SecurityConfig {
 
     @Bean
     SecretKey jwtSecretKey(@Value("${app.jwt.secret}") String secret) {
-        return new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+        byte[] bytes = secret.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length < 32) {
+            throw new IllegalStateException("JWT_SECRET은 32바이트 이상이어야 합니다.");
+        }
+        return new SecretKeySpec(bytes, "HmacSHA256");
     }
 
     @Bean

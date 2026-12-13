@@ -409,6 +409,17 @@ export function SellerQuestions({ token, run, fail, notify }) {
   );
 }
 
+// 엑셀이 한글을 깨뜨리지 않도록 BOM을 붙인다. 값은 날짜·숫자·상태뿐이라 따옴표 처리는 필요 없다
+function downloadSettlements(rows) {
+  const lines = [
+    ['날짜', '매출', '환불', '배송비', '수수료율', '수수료', '정산액', '상태'],
+    ...rows.map((s) => [s.settleDate, s.grossSales, s.refundAmount, s.shippingAmount, s.feeRate, s.feeAmount, s.netAmount, SETTLEMENT_STATUS[s.status] ?? s.status]),
+  ];
+  const url = URL.createObjectURL(new Blob(['\uFEFF' + lines.map((l) => l.join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+  Object.assign(document.createElement('a'), { href: url, download: `정산내역_${rows[0].settleDate}.csv` }).click();
+  URL.revokeObjectURL(url);
+}
+
 export function Settlements({ token, fail }) {
   const [rows, setRows] = useState(null);
 
@@ -419,6 +430,7 @@ export function Settlements({ token, fail }) {
   return (
     <section>
       <h2>정산내역</h2>
+      {rows?.length > 0 && <button type="button" onClick={() => downloadSettlements(rows)}>CSV 내려받기 (최근 60건)</button>}
       <Table head={['날짜', '매출', '환불', '배송비', '수수료', '정산액', '상태']} rows={rows} empty="정산 내역이 없습니다.">
         {(s) => (
           <tr key={s.id}>

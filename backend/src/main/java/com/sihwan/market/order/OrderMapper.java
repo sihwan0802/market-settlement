@@ -93,9 +93,9 @@ public interface OrderMapper {
             + "COALESCE(oi.delivery_status = 'SHIPPED' OR (oi.delivery_status = 'DELIVERED' "
             + "AND oi.delivered_at &gt; now() - interval '7 days'), FALSE) AS returnable, "
             + "(SELECT COALESCE(sum(r.quantity), 0) FROM refund r WHERE r.order_item_id = oi.id AND r.status &lt;&gt; 'FAILED')::int AS refunded_quantity, "
-            + "(SELECT p.image_url FROM product p WHERE p.id = oi.product_id) AS image_url "
+            + "(SELECT p.image_url FROM product p WHERE p.id = oi.product_id) AS image_url, rr.quantity AS return_quantity "
             + "FROM order_item oi "
-            + "LEFT JOIN LATERAL (SELECT type, status, reply FROM return_request "
+            + "LEFT JOIN LATERAL (SELECT type, status, reply, quantity FROM return_request "
             + "  WHERE order_item_id = oi.id ORDER BY id DESC LIMIT 1) rr ON TRUE "
             + "WHERE oi.order_id IN <foreach collection='ids' item='i' open='(' separator=',' close=')'>#{i}</foreach> "
             + "ORDER BY oi.id</script>")

@@ -15,6 +15,7 @@ import com.sihwan.market.product.StockReservation;
 import com.sihwan.market.refund.RefundDtos.PreviewResponse;
 import com.sihwan.market.refund.RefundDtos.RefundRequest;
 import com.sihwan.market.refund.RefundDtos.RefundResponse;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -85,13 +86,14 @@ public class RefundService {
     }
 
     /** 고른 상품을 차례로 환불하면 돌려받을 금액. 아무것도 바꾸지 않는다. */
-    public PreviewResponse preview(long buyerId, long orderId, List<RefundRequest> lines) {
+    public PreviewResponse preview(long buyerId, long orderId, List<RefundRequest> lines, boolean chargeReturnFee) {
         orders.findById(orderId)
                 .filter(o -> o.buyerId() == buyerId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "주문이 없습니다"));
         long cash = 0;
         long points = 0;
         Set<Long> emptied = new HashSet<>(); // 남은 수량 전부를 고른 항목
+        Map<Long, Long> paid = new HashMap<>();
         Map<Long, Integer> quantities = lines.stream().collect(Collectors.toMap(
                 RefundRequest::orderItemId, l -> l.quantity() == null ? Integer.MAX_VALUE : l.quantity(), (a, b) -> b));
         for (var line : quantities.entrySet()) {
@@ -99,7 +101,8 @@ public class RefundService {
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "주문 항목이 없습니다"));
             int done = refunds.refundedQuantity(item.id());
             int n = Math.min(line.getValue(), item.quantity() - done);
-            cash += share(item.amount() - item.couponShare() - item.pointShare(), done, n, item.quantity());
+            paid.put(item.id(), share(item.amount() - item.couponShare() - item.pointShare(), done, n, item.quantity()));
+            cash += paid.get(item.id());
             points += share(item.pointShare(), done, n, item.quantity());
             if (n > 0 && n == item.quantity() - done) {
                 emptied.add(item.id());
@@ -111,10 +114,20 @@ public class RefundService {
             // 가게마다 한 번만 더하려고, 함께 비우는 항목 중 id가 가장 큰 것에서 더한다
             if (emptied.containsAll(others) && others.stream().allMatch(other -> other < itemId)) {
                 Long outbound = shipping.findFeeOfItem(itemId);
-                fee += outbound == null ? 0 : outbound;
+                if (outbound != null) {
+                    fee += outbound;
+                    paid.merge(itemId, outbound, Long::sum);
+                }
             }
         }
-        return new PreviewResponse(cash + fee, fee, points);
+        // 반품 배송비는 신청(상품)마다 빠지고, 실제 환불처럼 1원은 남긴다
+        long returnFee = 0;
+        if (chargeReturnFee) {
+            for (var line : paid.entrySet()) {
+                returnFee += Math.max(0, Math.min(shipping.findFeeOfSeller(line.getKey()), line.getValue() - 1));
+            }
+        }
+        return new PreviewResponse(cash + fee - returnFee, fee, returnFee, points);
     }
 
     /** 판매자가 품절 등으로 발송 전에 돌려주는 환불. 자기 가게의 항목만 된다. */
@@ -135,9 +148,9 @@ public class RefundService {
         });
     }
 
-    /** 반품 상품 회수를 확인한 환불. 남은 수량 전체를 돌려주고 반품 배송비만큼 덜 돌려준다. */
-    RefundResponse refundReturned(OrderItem item, long returnFee) {
-        return execute(item, null, "반품 회수 확인", returnFee, false, () -> {
+    /** 반품 상품 회수를 확인한 환불. 신청한 수량을 돌려주고 반품 배송비만큼 덜 돌려준다. */
+    RefundResponse refundReturned(OrderItem item, int quantity, long returnFee) {
+        return execute(item, quantity, "반품 회수 확인", returnFee, false, () -> {
             if (!returns.hasOpen(item.id())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 처리한 신청입니다");
             }
@@ -235,16 +248,20 @@ public class RefundService {
             }
             returns.completeByItem(item.id()); // 복구 배치로 끝난 환불도 신청을 닫는다
             long buyerId = orders.findById(orderId).orElseThrow().buyerId();
-            long restored = share(item.pointShare(), refunds.completedQuantity(item.id()) - line.quantity(),
-                    line.quantity(), item.quantity());
+            int done = refunds.completedQuantity(item.id()) - line.quantity(); // 이번 환불 전까지
+            long restored = share(item.pointShare(), done, line.quantity(), item.quantity());
             if (restored > 0) {
                 points.add(buyerId, restored);
                 points.record(buyerId, restored, "RESTORE", orderId);
             }
             long earned = points.earnedOf(item.id());
-            if (earned > 0) {
-                points.take(buyerId, earned);
-                points.record(buyerId, -earned, "REVOKE", orderId);
+            // 남는 수량의 몫은 그대로 둔다
+            int held = item.quantity() - done;
+            long revoked = earned - earned * (held - line.quantity()) / held;
+            if (revoked > 0) {
+                points.reduceEarned(item.id(), revoked);
+                points.take(buyerId, revoked);
+                points.record(buyerId, -revoked, "REVOKE", orderId);
             }
             notifications.toMember(buyerId,
                     (bySeller ? "판매자 사정으로 환불되었습니다" : "환불이 완료되었습니다") + " (주문 " + orderId + "번)", "orders");

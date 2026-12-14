@@ -1,5 +1,6 @@
 package com.sihwan.market.order;
 
+import com.sihwan.market.refund.RefundMapper;
 import com.sihwan.market.notification.NotificationMapper;
 import com.sihwan.market.order.OrderDtos.CreateRequest;
 import com.sihwan.market.order.OrderDtos.CreatedResponse;
@@ -42,6 +43,7 @@ public class OrderService {
     private final ProductOptionMapper options;
     private final DiscountCalculator discounts;
     private final CouponMapper coupons;
+    private final RefundMapper refunds;
     private final PointMapper points;
     private final NotificationMapper notifications;
     private final MemberMapper members;
@@ -57,7 +59,9 @@ public class OrderService {
     public OrderService(MemberMapper members, @Value("${app.auth.verify-required:true}") boolean verifyRequired,
                         NotificationMapper notifications, OrderMapper orders, ProductMapper products, StockReservation reservation,
                         TransactionTemplate tx, ShippingMapper shipping, ProductOptionMapper options,
-                        DiscountCalculator discounts, CouponMapper coupons, PointMapper points, ProductCache cache) {
+                        DiscountCalculator discounts, CouponMapper coupons, PointMapper points, ProductCache cache,
+                        RefundMapper refunds) {
+        this.refunds = refunds;
         this.cache = cache;
         this.discounts = discounts;
         this.coupons = coupons;
@@ -73,14 +77,16 @@ public class OrderService {
         this.tx = tx;
     }
 
-    /** 수령확인하면 실제로 낸 금액(할인 제외)의 1%를 적립한다. */
+    /** 수령확인하면 환불하지 않은 수량에 실제로 낸 금액(할인 제외)의 1%를 적립한다. */
     public void receive(long buyerId, long orderId, long itemId) {
         tx.executeWithoutResult(s -> {
+            orders.lockById(orderId); // 반품 환불과 겹치지 않게
             if (orders.receive(orderId, itemId) == 0) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "발송된 상품만 수령확인할 수 있습니다");
             }
             OrderItem item = orders.findItem(orderId, itemId).orElseThrow();
-            long earn = (item.amount() - item.couponShare() - item.pointShare()) / 100;
+            long cash = item.amount() - item.couponShare() - item.pointShare();
+            long earn = (cash - cash * refunds.completedQuantity(itemId) / item.quantity()) / 100;
             if (earn > 0 && points.claimEarn(itemId, earn) == 1) {
                 points.add(buyerId, earn);
                 points.record(buyerId, earn, "EARN", orderId);

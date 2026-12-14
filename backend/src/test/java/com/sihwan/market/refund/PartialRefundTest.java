@@ -141,4 +141,54 @@ class PartialRefundTest {
         }
         send(post("/api/seller/orders/items/" + item + "/ship"), seller, "{}", 204);
     }
+
+    @Test
+    void part_of_a_delivered_item_is_returned_and_points_follow_the_kept_units() throws Exception {
+        String seller = login(UUID.randomUUID() + "@test.com", "SELLER");
+        String buyer = login(UUID.randomUUID() + "@test.com", "BUYER");
+        send(put("/api/seller/shipping-policy"), seller, "{\"shippingFee\":3000,\"freeShippingOver\":0}", 204);
+        long product = send(post("/api/products"), seller, "{\"name\":\"p\",\"price\":10000,\"stock\":5,\"flashSale\":false}", 201)
+                .get("id").asLong();
+        long orderId = send(post("/api/orders"), buyer, ("{\"items\":[{\"productId\":%d,\"quantity\":3}],"
+                + "\"shipping\":{\"recipient\":\"받는이\",\"phone\":\"010-0000-0000\",\"address\":\"시험로 1\"}}")
+                .formatted(product), 201).get("id").asLong();
+        String paymentId = "order-" + orderId + "-partial-return";
+        when(portOne.get(paymentId)).thenReturn(new PortOnePayment("PAID", new PortOnePayment.Amount(33000), "KRW"));
+        send(post("/api/orders/" + orderId + "/payments"), buyer, "{\"paymentId\":\"%s\"}".formatted(paymentId), 200);
+        long item = send(get("/api/orders/" + orderId), buyer, "", 200).get("items").get(0).get("id").asLong();
+
+        // 발송 전에 1개 환불, 남은 2개만 적립
+        send(post("/api/orders/" + orderId + "/refunds"), buyer, "{\"orderItemId\":%d,\"quantity\":1}".formatted(item), 200);
+        send(post("/api/seller/orders/items/" + item + "/ship"), seller, "{}", 204);
+        send(post("/api/orders/" + orderId + "/items/" + item + "/receive"), buyer, "", 204);
+        assertEquals(200, points(item));
+
+        String url = "/api/orders/" + orderId + "/items/" + item + "/return";
+        String body = "{\"type\":\"RETURN\",\"reason\":\"%s\",\"detail\":\"설명\"%s}";
+        send(post(url), buyer, body.formatted("DEFECT", ",\"quantity\":3"), 409);
+        send(post(url), buyer, body.formatted("DEFECT", ",\"quantity\":1"), 201);
+        complete(seller);
+        verify(portOne).cancel(paymentId, 10000, "반품 회수 확인");
+        assertEquals(100, points(item));
+
+        // 남은 1개는 단순변심: 가는 배송비를 돌려주고 반품 배송비를 뺀다
+        JsonNode expected = send(post("/api/orders/" + orderId + "/refunds/preview"), buyer,
+                "{\"lines\":[{\"orderItemId\":%d}],\"chargeReturnFee\":true}".formatted(item), 200);
+        assertEquals(10000, expected.get("amount").asLong());
+        assertEquals(3000, expected.get("returnFee").asLong());
+        send(post(url), buyer, body.formatted("CHANGE_OF_MIND", ""), 201);
+        complete(seller);
+        verify(portOne, Mockito.times(2)).cancel(paymentId, 10000, "반품 회수 확인");
+        assertEquals(0, points(item));
+        assertEquals("REFUNDED", send(get("/api/orders/" + orderId), buyer, "", 200).get("status").asString());
+    }
+
+    private long points(long item) {
+        return jdbc.queryForObject("SELECT points_earned FROM order_item WHERE id = ?", Long.class, item);
+    }
+
+    private void complete(String seller) throws Exception {
+        long id = send(get("/api/seller/returns"), seller, "", 200).get(0).get("id").asLong();
+        send(post("/api/seller/returns/" + id + "/complete"), seller, "{}", 204);
+    }
 }

@@ -165,6 +165,9 @@ footer .wrap::before { content: ""; display: block; width: 46px; height: 48px; m
   .checkout { grid-template-columns: minmax(0, 1fr); }
 }
 
+.refund-dialog label { margin-bottom: 12px; }
+.refund-dialog textarea, .refund-dialog label > input, .refund-dialog label > select { width: 100%; box-sizing: border-box; }
+.refund-dialog li label { margin: 0; }
 .refund-dialog { width: min(560px, calc(100% - 32px)); max-height: 85vh; border: 1px solid var(--ink); background: var(--sheet); color: var(--ink); padding: 24px; }
 .refund-dialog::backdrop { background: rgb(28 27 25 / 0.45); }
 .refund-dialog ul { list-style: none; margin: 16px 0; padding: 0; border-top: 1px dashed var(--ink); }

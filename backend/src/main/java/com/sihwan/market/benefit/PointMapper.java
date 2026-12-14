@@ -37,6 +37,9 @@ public interface PointMapper {
     @Update("UPDATE order_item SET points_earned = #{amount} WHERE id = #{itemId} AND points_earned = 0")
     int claimEarn(@Param("itemId") long itemId, @Param("amount") long amount);
 
+    @Update("UPDATE order_item SET points_earned = points_earned - #{amount} WHERE id = #{itemId}")
+    void reduceEarned(@Param("itemId") long itemId, @Param("amount") long amount);
+
     @Select("SELECT points_earned FROM order_item WHERE id = #{itemId}")
     long earnedOf(@Param("itemId") long itemId);
 

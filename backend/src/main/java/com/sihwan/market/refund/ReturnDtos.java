@@ -1,5 +1,6 @@
 package com.sihwan.market.refund;
 
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -12,7 +13,8 @@ public final class ReturnDtos {
     public record Request(
             @NotNull @Pattern(regexp = "RETURN|EXCHANGE") String type,
             @NotNull @Pattern(regexp = "CHANGE_OF_MIND|DEFECT|WRONG_ITEM") String reason,
-            @NotBlank @Size(max = 500) String detail) {}
+            @NotBlank @Size(max = 500) String detail,
+            @Min(1) Integer quantity) {} // 반품만. 없으면 남은 수량 전체
 
     public record CompleteRequest(@Size(max = 50) String trackingNo) {}
 

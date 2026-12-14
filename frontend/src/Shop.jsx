@@ -58,8 +58,13 @@ export async function finishRedirect({ search, token, notify, setCart }) {
   }
 }
 
-/** 환불할 상품과 수량을 고르는 창. 발송 전 상품만 올라온다. */
-function RefundDialog({ order, items, token, busy, onSubmit, onClose }) {
+/** 주문 취소(발송 전)나 반품·교환(발송 후)할 상품과 수량을 고르는 창. */
+function ClaimDialog({ mode, order, items, token, busy, onSubmit, onClose }) {
+  const returning = mode === 'return';
+  const title = returning ? '반품·교환 신청' : '주문 취소';
+  const [reason, setReason] = useState('CHANGE_OF_MIND');
+  const [type, setType] = useState('RETURN');
+  const exchange = returning && type === 'EXCHANGE'; // 교환은 남은 수량 전체
   const dialog = useRef(null);
   const [picked, setPicked] = useState(items.length === 1 ? { [items[0].id]: true } : {});
   const [quantities, setQuantities] = useState({}); // 안 고른 항목은 남은 수량 전체
@@ -67,15 +72,16 @@ function RefundDialog({ order, items, token, busy, onSubmit, onClose }) {
   useEffect(() => { dialog.current.showModal(); }, []);
 
   const lines = items.filter((i) => picked[i.id])
-    .map((i) => ({ orderItemId: i.id, quantity: quantities[i.id] ?? i.quantity - i.refundedQuantity }));
-  const chosen = JSON.stringify(lines);
+    .map((i) => ({ orderItemId: i.id, quantity: (!exchange && quantities[i.id]) || i.quantity - i.refundedQuantity }));
+  const chargeReturnFee = returning && reason === 'CHANGE_OF_MIND';
+  const chosen = exchange || lines.length === 0 ? '' : JSON.stringify({ lines, chargeReturnFee });
 
   // 배송비와 할인 몫은 서버만 알아서, 고를 때마다 물어본다
   useEffect(() => {
     setPreview(null);
-    if (chosen === '[]') return undefined;
+    if (!chosen) return undefined;
     let stale = false;
-    api(`/api/orders/${order.id}/refunds/preview`, { method: 'POST', token, body: { lines: JSON.parse(chosen) } })
+    api(`/api/orders/${order.id}/refunds/preview`, { method: 'POST', token, body: JSON.parse(chosen) })
       .then((p) => { if (!stale) setPreview(p); })
       .catch((e) => { if (!stale) setPreview({ error: e.message }); });
     return () => { stale = true; };
@@ -83,12 +89,13 @@ function RefundDialog({ order, items, token, busy, onSubmit, onClose }) {
 
   const submit = (e) => {
     e.preventDefault();
-    onSubmit(lines, new FormData(e.target).get('reason'));
+    const form = new FormData(e.target);
+    onSubmit(lines, returning ? { type, reason, detail: form.get('detail') } : { reason: form.get('reason') });
   };
 
   return (
-    <dialog ref={dialog} className="refund-dialog" onClose={onClose} aria-labelledby="refund-title">
-      <h2 id="refund-title">환불 신청</h2>
+    <dialog ref={dialog} className="refund-dialog" onClose={onClose} aria-labelledby="claim-title">
+      <h2 id="claim-title">{title}</h2>
       <p className="note">주문번호 {order.id} · {dateTime(order.orderedAt)}</p>
       <form onSubmit={submit}>
         <ul>
@@ -103,24 +110,47 @@ function RefundDialog({ order, items, token, busy, onSubmit, onClose }) {
                   <span className="note">{won(i.unitPrice)} × {i.quantity}개 = {won(i.amount)}</span>
                   {i.refundedQuantity > 0 && <span className="note">{i.refundedQuantity}개는 이미 환불</span>}
                 </label>
-                <select value={quantities[i.id] ?? remaining} onChange={(e) => setQuantities({ ...quantities, [i.id]: Number(e.target.value) })} disabled={!picked[i.id]} aria-label={`${i.productName} 환불 수량`}>
+                <select value={exchange ? remaining : quantities[i.id] ?? remaining} onChange={(e) => setQuantities({ ...quantities, [i.id]: Number(e.target.value) })} disabled={!picked[i.id] || exchange} aria-label={`${i.productName} 수량`}>
                   {Array.from({ length: remaining }, (_, n) => <option key={n + 1} value={n + 1}>{n + 1}개</option>)}
                 </select>
               </li>
             );
           })}
         </ul>
-        <div className="expected" aria-live="polite">
-          <span>예상 환불 금액</span>
-          <strong>{lines.length === 0 ? '상품을 골라 주세요' : preview === null ? '계산 중' : preview.error ?? won(preview.amount)}</strong>
-          {preview?.shippingFee > 0 && <span className="note">배송비 {won(preview.shippingFee)} 포함</span>}
-          {preview?.points > 0 && <span className="note">적립금 {won(preview.points)}은 다시 쌓입니다</span>}
-        </div>
-        <label>사유 (선택) <input name="reason" maxLength={200} placeholder="예: 단순 변심" /></label>
-        <p className="note">발송 전 상품은 신청하면 바로 환불됩니다. 쿠폰·적립금 할인분은 빼고 돌려드리고, 쓴 적립금은 다시 쌓입니다. 배송비는 같은 가게 상품을 모두 환불하면 함께 돌려드립니다.</p>
+        {returning && (
+          <>
+            <label>사유
+              <select value={reason} onChange={(e) => { setReason(e.target.value); setType('RETURN'); }}>
+                {Object.entries(RETURN_REASON).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+            <label>처리 방법
+              <select value={type} onChange={(e) => setType(e.target.value)}>
+                <option value="RETURN">반품 (환불)</option>
+                {reason !== 'CHANGE_OF_MIND' && <option value="EXCHANGE">교환 (같은 상품 재발송)</option>}
+              </select>
+            </label>
+            <label>상세 내용<textarea name="detail" maxLength={500} rows={3} required /></label>
+          </>
+        )}
+        {!exchange && (
+          <div className="expected" aria-live="polite">
+            <span>예상 환불 금액</span>
+            <strong>{lines.length === 0 ? '상품을 골라 주세요' : preview === null ? '계산 중' : preview.error ?? won(preview.amount)}</strong>
+            {preview?.shippingFee > 0 && <span className="note">배송비 {won(preview.shippingFee)} 포함</span>}
+            {preview?.returnFee > 0 && <span className="note">반품 배송비 {won(preview.returnFee)} 차감</span>}
+            {preview?.points > 0 && <span className="note">적립금 {won(preview.points)}은 다시 쌓입니다</span>}
+          </div>
+        )}
+        {!returning && <label>사유 (선택) <input name="reason" maxLength={200} placeholder="예: 단순 변심" /></label>}
+        <p className="note">
+          {!returning ? '발송 전 상품은 취소하면 바로 환불됩니다. 쿠폰·적립금 할인분은 빼고 돌려드리고, 쓴 적립금은 다시 쌓입니다. 배송비는 같은 가게 상품을 모두 환불하면 함께 돌려드립니다.'
+            : reason === 'CHANGE_OF_MIND' ? '단순변심 반품은 상품마다 가게 배송비를 환불 금액에서 뺍니다. 판매자가 상품을 받은 뒤 처리됩니다.'
+              : '불량·오배송은 판매자가 배송비를 부담합니다. 판매자가 상품을 받은 뒤 처리됩니다.'}
+        </p>
         <div className="buttons">
           <button type="button" onClick={onClose}>닫기</button>
-          <button className="primary" disabled={busy || !items.some((i) => picked[i.id])}>환불 신청</button>
+          <button className="primary" disabled={busy || lines.length === 0}>{title}</button>
         </div>
       </form>
     </dialog>
@@ -586,36 +616,10 @@ function ReviewForm({ busy, onSubmit, fail }) {
   );
 }
 
-function ReturnForm({ busy, onSubmit }) {
-  const [reason, setReason] = useState('CHANGE_OF_MIND');
-  return (
-    <form className="stack post-form" onSubmit={onSubmit}>
-      <label>사유
-        <select name="reason" value={reason} onChange={(e) => setReason(e.target.value)}>
-          {Object.entries(RETURN_REASON).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-      </label>
-      <label>처리 방법
-        <select name="type" key={reason}>
-          <option value="RETURN">반품 (환불)</option>
-          {reason !== 'CHANGE_OF_MIND' && <option value="EXCHANGE">교환 (같은 상품 재발송)</option>}
-        </select>
-      </label>
-      <label>상세 내용<textarea name="detail" maxLength={500} rows={3} required /></label>
-      <p className="note">
-        {reason === 'CHANGE_OF_MIND'
-          ? '단순변심 반품은 가게 배송비를 환불 금액에서 뺍니다.'
-          : '불량·오배송은 판매자가 배송비를 부담합니다.'} 판매자가 상품을 받은 뒤 처리됩니다.
-      </p>
-      <button className="primary" disabled={busy}>신청</button>
-    </form>
-  );
-}
-
 export function Orders({ token, run, fail, notify }) {
   const list = usePage('/api/orders', { token, fail, cursor: true });
   const [busy, setBusy] = useState(false);
-  const [refunding, setRefunding] = useState(null); // 환불 신청 창을 연 주문
+  const [claim, setClaim] = useState(null); // 신청 창: { mode: 'refund' | 'return', order }
   const [canceling, setCanceling] = useState(null); // 취소 확인 중인 주문 id
   const [reviewing, setReviewing] = useState(null); // 리뷰를 쓰는 중인 주문 항목 id
 
@@ -638,12 +642,12 @@ export function Orders({ token, run, fail, notify }) {
   });
 
   // 상품마다 한 건씩 보낸다. 중간에 실패하면 앞의 환불은 끝난 채로 남고 목록이 다시 읽힌다
-  const refund = (orderId, lines, reason) => act(async () => {
-    setRefunding(null);
+  const refund = (orderId, lines, { reason }) => act(async () => {
+    setClaim(null);
     for (const line of lines) {
       await api(`/api/orders/${orderId}/refunds`, { method: 'POST', token, body: { ...line, reason } });
     }
-    notify('환불이 처리되었습니다. 배송비는 같은 가게 상품을 모두 환불하면 함께 돌려드립니다.');
+    notify('취소한 상품을 환불했습니다. 배송비는 같은 가게 상품을 모두 환불하면 함께 돌려드립니다.');
   });
 
   const cancel = (orderId) => act(async () => {
@@ -669,17 +673,13 @@ export function Orders({ token, run, fail, notify }) {
     notify('리뷰를 삭제했습니다.');
   });
 
-  const [returning, setReturning] = useState(null); // 반품·교환을 신청하는 중인 주문 항목 id
-
-  const requestReturn = (e, orderId, itemId) => {
-    e.preventDefault();
-    const body = Object.fromEntries(new FormData(e.target));
-    act(async () => {
-      await api(`/api/orders/${orderId}/items/${itemId}/return`, { method: 'POST', token, body });
-      setReturning(null);
-      notify(`${RETURN_TYPE[body.type]}을 신청했습니다.`);
-    });
-  };
+  const requestReturn = (orderId, lines, form) => act(async () => {
+    setClaim(null);
+    for (const { orderItemId, quantity } of lines) {
+      await api(`/api/orders/${orderId}/items/${orderItemId}/return`, { method: 'POST', token, body: { ...form, quantity } });
+    }
+    notify(`${RETURN_TYPE[form.type]}을 신청했습니다.`);
+  });
 
   const cancelReturn = (orderId, itemId) => window.confirm('반품·교환 신청을 취소할까요?') && act(async () => {
     await api(`/api/orders/${orderId}/items/${itemId}/return`, { method: 'DELETE', token });
@@ -713,25 +713,19 @@ export function Orders({ token, run, fail, notify }) {
                     {i.trackingNo && ` (송장 ${i.trackingNo})`}
                     {i.returnStatus && i.returnStatus !== 'CANCELED' && (
                       <div className="note">
-                        {RETURN_TYPE[i.returnType]} {RETURN_STATUS[i.returnStatus]}
+                        {RETURN_TYPE[i.returnType]} {i.returnQuantity}개 {RETURN_STATUS[i.returnStatus]}
                         {i.returnReply && `: ${i.returnReply}`}
                       </div>
                     )}
                   </td>
                   <td className="actions">
                     {i.refunded && '환불'}
-                    {canReturn(o, i) && <button onClick={() => setReturning(returning === i.id ? null : i.id)}>반품·교환</button>}
                     {i.returnStatus === 'REQUESTED' && !i.refunded && <button disabled={busy} onClick={() => cancelReturn(o.id, i.id)}>신청취소</button>}
                     {i.deliveryStatus === 'SHIPPED' && <button disabled={busy} onClick={() => receive(o.id, i.id)}>수령확인</button>}
                     {i.deliveryStatus === 'DELIVERED' && !i.reviewed && <button onClick={() => setReviewing(reviewing === i.id ? null : i.id)}>리뷰쓰기</button>}
                     {i.reviewed && <button disabled={busy} onClick={() => removeReview(o.id, i.id)}>리뷰삭제</button>}
                   </td>
                 </tr>
-                {returning === i.id && canReturn(o, i) && (
-                  <tr>
-                    <td colSpan={5}><ReturnForm busy={busy} onSubmit={(e) => requestReturn(e, o.id, i.id)} /></td>
-                  </tr>
-                )}
                 {reviewing === i.id && !i.reviewed && (
                   <tr>
                     <td colSpan={5}>
@@ -745,7 +739,8 @@ export function Orders({ token, run, fail, notify }) {
           </table>
           {o.recipient && <p className="note">배송지: {o.recipient}, {o.phone}, {o.address}</p>}
           <div className="total">
-            {o.items.some((i) => canRefund(o, i)) && <button onClick={() => setRefunding(o)}>환불 신청</button>}
+            {o.items.some((i) => canRefund(o, i)) && <button onClick={() => setClaim({ mode: 'refund', order: o })}>주문취소</button>}
+            {o.items.some((i) => canReturn(o, i)) && <button onClick={() => setClaim({ mode: 'return', order: o })}>반품·교환 신청</button>}
             {o.status === 'CREATED' && canceling !== o.id && <button onClick={() => setCanceling(o.id)}>주문취소</button>}
             {o.status === 'CREATED' && canceling === o.id && (
               <span className="actions">
@@ -766,9 +761,11 @@ export function Orders({ token, run, fail, notify }) {
           </div>
         </div>
       ))}
-      {refunding && (
-        <RefundDialog order={refunding} token={token} items={refunding.items.filter((i) => canRefund(refunding, i))}
-          busy={busy} onSubmit={(lines, reason) => refund(refunding.id, lines, reason)} onClose={() => setRefunding(null)} />
+      {claim && (
+        <ClaimDialog mode={claim.mode} order={claim.order} token={token} busy={busy}
+          items={claim.order.items.filter((i) => (claim.mode === 'refund' ? canRefund : canReturn)(claim.order, i))}
+          onSubmit={(lines, form) => (claim.mode === 'refund' ? refund : requestReturn)(claim.order.id, lines, form)}
+          onClose={() => setClaim(null)} />
       )}
       <Pager {...list} />
       {list.rows?.some((o) => o.status === 'CREATED') && (

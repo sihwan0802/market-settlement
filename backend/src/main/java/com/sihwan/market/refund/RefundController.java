@@ -32,6 +32,6 @@ public class RefundController {
     @PostMapping("/preview")
     public PreviewResponse preview(@AuthenticationPrincipal Jwt jwt, @PathVariable long orderId,
                                    @Valid @RequestBody PreviewRequest req) {
-        return service.preview(Long.parseLong(jwt.getSubject()), orderId, req.lines());
+        return service.preview(Long.parseLong(jwt.getSubject()), orderId, req.lines(), Boolean.TRUE.equals(req.chargeReturnFee()));
     }
 }

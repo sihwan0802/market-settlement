@@ -38,6 +38,9 @@ public interface ShippingMapper {
             + "ON oi.order_id = os.order_id AND oi.seller_id = os.seller_id WHERE oi.id = #{itemId}")
     Long findFeeOfItem(@Param("itemId") long itemId);
 
+    @Select("SELECT s.shipping_fee FROM order_item oi JOIN seller s ON s.id = oi.seller_id WHERE oi.id = #{itemId}")
+    long findFeeOfSeller(@Param("itemId") long itemId);
+
     // 같은 주문, 같은 가게의 다른 항목들
     String SIBLINGS = "FROM order_item me JOIN order_item other ON other.order_id = me.order_id "
             + "AND other.seller_id = me.seller_id AND other.id <> me.id WHERE me.id = #{itemId} ";

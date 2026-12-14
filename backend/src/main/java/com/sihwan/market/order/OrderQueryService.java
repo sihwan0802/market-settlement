@@ -66,7 +66,7 @@ public class OrderQueryService {
                 .stream().collect(Collectors.groupingBy(ItemRow::orderId, Collectors.mapping(
                         i -> new ItemView(i.id(), i.productId(), i.productName(), i.unitPrice(), i.quantity(), i.amount(),
                                 i.refunded(), i.deliveryStatus(), i.trackingNo(), i.reviewed(),
-                                i.returnType(), i.returnStatus(), i.returnReply(), i.returnable()),
+                                i.returnType(), i.returnStatus(), i.returnReply(), i.returnable(), i.refundedQuantity(), i.imageUrl()),
                         Collectors.toList())));
         return rows.stream().map(r -> new OrderView(r.id(), r.status(), r.totalAmount(), r.orderedAt(),
                 r.recipient(), r.phone(), r.address(), items.getOrDefault(r.id(), List.of()),

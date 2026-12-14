@@ -144,8 +144,8 @@ class OrderQueryTest {
         // 환불이 걸린 항목은 발송 대기에서 빠진다
         long pay = jdbc.queryForObject("INSERT INTO payment (order_id, idempotency_key, amount, status) VALUES (?, ?, 1000, 'PAID') RETURNING id",
                 Long.class, ready, UUID.randomUUID().toString());
-        jdbc.update("INSERT INTO refund (payment_id, order_item_id, amount, status) "
-                + "SELECT ?, id, 1000, 'REQUESTED' FROM order_item WHERE order_id = ?", pay, ready);
+        jdbc.update("INSERT INTO refund (payment_id, order_item_id, amount, quantity, status) "
+                + "SELECT ?, id, 1000, quantity, 'REQUESTED' FROM order_item WHERE order_id = ?", pay, ready);
         mvc.perform(get("/api/seller/orders?delivery=READY").header("Authorization", auth))
                 .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].orderId").value(old));
         mvc.perform(get("/api/seller/orders?delivery=ABC").header("Authorization", auth)).andExpect(status().isBadRequest());

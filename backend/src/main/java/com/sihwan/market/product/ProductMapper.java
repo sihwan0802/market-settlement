@@ -18,9 +18,9 @@ public interface ProductMapper {
             + "(SELECT COALESCE(round(avg(rv.rating), 1), 0)::float8 FROM review rv WHERE rv.product_id = p.id) AS rating, "
             + "(SELECT count(*) FROM review rv WHERE rv.product_id = p.id) AS review_count";
     // 인기는 결제된 수량. 취소한 주문과 환불한 항목은 뺀다
-    String SOLD = "(SELECT COALESCE(sum(oi.quantity), 0) FROM order_item oi JOIN orders o ON o.id = oi.order_id "
-            + "WHERE oi.product_id = p.id AND o.status IN ('PAID', 'PARTIAL_REFUNDED') "
-            + "AND NOT EXISTS (SELECT 1 FROM refund rf WHERE rf.order_item_id = oi.id AND rf.status = 'COMPLETED'))";
+    String SOLD = "(SELECT COALESCE(sum(oi.quantity - (SELECT COALESCE(sum(rf.quantity), 0) FROM refund rf "
+            + "WHERE rf.order_item_id = oi.id AND rf.status = 'COMPLETED')), 0) FROM order_item oi JOIN orders o ON o.id = oi.order_id "
+            + "WHERE oi.product_id = p.id AND o.status IN ('PAID', 'PARTIAL_REFUNDED'))";
     String FROM = " FROM product p JOIN inventory i ON i.product_id = p.id JOIN seller s ON s.id = p.seller_id ";
 
     @Select("SELECT id FROM seller WHERE member_id = #{memberId}")

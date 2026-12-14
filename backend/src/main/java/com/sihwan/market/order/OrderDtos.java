@@ -35,7 +35,7 @@ public final class OrderDtos {
 
     public record ShipRequest(@Size(max = 50) String trackingNo) {}
 
-    public record SellerRefundRequest(@NotBlank @Size(max = 200) String reason) {}
+    public record SellerRefundRequest(@NotBlank @Size(max = 200) String reason, @Min(1) Integer quantity) {}
 
     public record CreatedResponse(long id, long totalAmount) {}
 
@@ -44,12 +44,12 @@ public final class OrderDtos {
 
     public record ItemRow(long id, long orderId, long productId, String productName, long unitPrice, int quantity, long amount,
                           boolean refunded, String deliveryStatus, String trackingNo, boolean reviewed,
-                          String returnType, String returnStatus, String returnReply, boolean returnable) {}
+                          String returnType, String returnStatus, String returnReply, boolean returnable, int refundedQuantity, String imageUrl) {}
 
     /** refunded: 환불이 접수됐거나 끝난 항목 */
     public record ItemView(long id, long productId, String productName, long unitPrice, int quantity, long amount,
                            boolean refunded, String deliveryStatus, String trackingNo, boolean reviewed,
-                           String returnType, String returnStatus, String returnReply, boolean returnable) {}
+                           String returnType, String returnStatus, String returnReply, boolean returnable, int refundedQuantity, String imageUrl) {}
 
     public record OrderView(long id, String status, long totalAmount, OffsetDateTime orderedAt,
                             String recipient, String phone, String address, List<ItemView> items,
@@ -58,5 +58,6 @@ public final class OrderDtos {
     /** 판매자가 보는 판매 내역 한 줄 */
     public record SellerLine(long orderId, long itemId, String status, OffsetDateTime orderedAt, long productId,
                              String productName, long unitPrice, int quantity, long amount, boolean refunded,
-                             String deliveryStatus, String trackingNo, String recipient, String phone, String address) {}
+                             String deliveryStatus, String trackingNo, String recipient, String phone, String address,
+                             int refundedQuantity) {}
 }

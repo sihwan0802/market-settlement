@@ -164,3 +164,14 @@ footer .wrap::before { content: ""; display: block; width: 46px; height: 48px; m
   .detail { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .checkout { grid-template-columns: minmax(0, 1fr); }
 }
+
+.refund-dialog { width: min(560px, calc(100% - 32px)); max-height: 85vh; border: 1px solid var(--ink); background: var(--sheet); color: var(--ink); padding: 24px; }
+.refund-dialog::backdrop { background: rgb(28 27 25 / 0.45); }
+.refund-dialog ul { list-style: none; margin: 16px 0; padding: 0; border-top: 1px dashed var(--ink); }
+.refund-dialog li { display: grid; grid-template-columns: auto 64px 1fr auto; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px dashed var(--line); }
+.refund-dialog li label { color: var(--ink); gap: 2px; }
+.refund-dialog li .photo.blank { font-size: 1.4rem; }
+.refund-dialog .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.refund-dialog .expected { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-bottom: 16px; padding: 12px 0; border-bottom: 3px double var(--ink); }
+.refund-dialog .expected strong { font-family: var(--num); font-size: 1.1rem; }
+.refund-dialog .expected .note { flex-basis: 100%; text-align: right; }

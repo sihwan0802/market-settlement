@@ -66,7 +66,7 @@ public interface MemberMapper {
     @Select("SELECT EXISTS (SELECT 1 FROM orders o JOIN order_item oi ON oi.order_id = o.id "
             + "WHERE o.buyer_id = #{id} AND o.status IN ('PAID', 'PARTIAL_REFUNDED') AND o.recipient IS NOT NULL "
             + "AND oi.delivery_status = 'READY' "
-            + "AND NOT EXISTS (SELECT 1 FROM refund r WHERE r.order_item_id = oi.id AND r.status <> 'FAILED'))")
+            + "AND (SELECT COALESCE(sum(r.quantity), 0) FROM refund r WHERE r.order_item_id = oi.id AND r.status <> 'FAILED') < oi.quantity)")
     boolean hasUnshippedOrder(@Param("id") long id);
 
     @Update("UPDATE orders SET recipient = NULL, phone = NULL, address = NULL WHERE buyer_id = #{id}")

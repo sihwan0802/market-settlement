@@ -66,8 +66,6 @@ public interface OrderMapper {
     @Select("SELECT product_id FROM order_item WHERE order_id = #{orderId}")
     List<Long> findProductIds(@Param("orderId") long orderId);
 
-    @Select("SELECT count(*) FROM order_item WHERE order_id = #{orderId}")
-    int countItems(@Param("orderId") long orderId);
 
     @Select("SELECT id FROM orders WHERE id = #{id} FOR UPDATE")
     long lockById(@Param("id") long id);
@@ -88,12 +86,14 @@ public interface OrderMapper {
     Optional<OrderDtos.OrderRow> findOneByBuyer(@Param("id") long id, @Param("buyerId") long buyerId);
 
     @Select("<script>SELECT oi.id, oi.order_id, oi.product_id, oi.product_name || COALESCE(' (' || oi.option_name || ')', '') AS product_name, oi.unit_price, oi.quantity, oi.amount, "
-            + "EXISTS (SELECT 1 FROM refund r WHERE r.order_item_id = oi.id AND r.status != 'FAILED') AS refunded, "
+            + "(SELECT COALESCE(sum(r.quantity), 0) FROM refund r WHERE r.order_item_id = oi.id AND r.status &lt;&gt; 'FAILED') &gt;= oi.quantity AS refunded, "
             + "oi.delivery_status, oi.tracking_no, "
             + "EXISTS (SELECT 1 FROM review v WHERE v.order_item_id = oi.id) AS reviewed, "
             + "rr.type AS return_type, rr.status AS return_status, rr.reply AS return_reply, "
             + "COALESCE(oi.delivery_status = 'SHIPPED' OR (oi.delivery_status = 'DELIVERED' "
-            + "AND oi.delivered_at &gt; now() - interval '7 days'), FALSE) AS returnable "
+            + "AND oi.delivered_at &gt; now() - interval '7 days'), FALSE) AS returnable, "
+            + "(SELECT COALESCE(sum(r.quantity), 0) FROM refund r WHERE r.order_item_id = oi.id AND r.status &lt;&gt; 'FAILED')::int AS refunded_quantity, "
+            + "(SELECT p.image_url FROM product p WHERE p.id = oi.product_id) AS image_url "
             + "FROM order_item oi "
             + "LEFT JOIN LATERAL (SELECT type, status, reply FROM return_request "
             + "  WHERE order_item_id = oi.id ORDER BY id DESC LIMIT 1) rr ON TRUE "
@@ -108,7 +108,8 @@ public interface OrderMapper {
     @Update("UPDATE order_item oi SET delivery_status = 'SHIPPED', tracking_no = #{trackingNo,jdbcType=VARCHAR} "
             + "FROM orders o WHERE o.id = oi.order_id AND oi.id = #{itemId} AND oi.delivery_status = 'READY' "
             + "AND o.status IN ('PAID', 'PARTIAL_REFUNDED') AND o.recipient IS NOT NULL "
-            + "AND NOT EXISTS (SELECT 1 FROM refund r WHERE r.order_item_id = oi.id AND r.status <> 'FAILED')")
+            + "AND (SELECT COALESCE(sum(r.quantity), 0) FROM refund r WHERE r.order_item_id = oi.id AND r.status <> 'FAILED') < oi.quantity "
+            + "AND NOT EXISTS (SELECT 1 FROM refund r WHERE r.order_item_id = oi.id AND r.status = 'REQUESTED')")
     int ship(@Param("itemId") long itemId, @Param("trackingNo") String trackingNo);
 
     @Update("UPDATE order_item SET delivery_status = 'DELIVERED', delivered_at = now() "
@@ -118,12 +119,13 @@ public interface OrderMapper {
     // 결제되지 않은 주문(CREATED, CANCELED)은 판매가 아니므로 뺀다. READY는 환불되지 않아 발송해야 하는 것만
     @Select("<script>SELECT o.id AS order_id, oi.id AS item_id, o.status, o.ordered_at, oi.product_id, oi.product_name || COALESCE(' (' || oi.option_name || ')', '') AS product_name, "
             + "oi.unit_price, oi.quantity, oi.amount, "
-            + "EXISTS (SELECT 1 FROM refund r WHERE r.order_item_id = oi.id AND r.status &lt;&gt; 'FAILED') AS refunded, "
-            + "oi.delivery_status, oi.tracking_no, o.recipient, o.phone, o.address "
+            + "(SELECT COALESCE(sum(r.quantity), 0) FROM refund r WHERE r.order_item_id = oi.id AND r.status &lt;&gt; 'FAILED') &gt;= oi.quantity AS refunded, "
+            + "oi.delivery_status, oi.tracking_no, o.recipient, o.phone, o.address, "
+            + "(SELECT COALESCE(sum(r.quantity), 0) FROM refund r WHERE r.order_item_id = oi.id AND r.status &lt;&gt; 'FAILED')::int AS refunded_quantity "
             + "FROM order_item oi JOIN orders o ON o.id = oi.order_id "
             + "WHERE oi.seller_id = #{sellerId} AND o.status IN ('PAID', 'PARTIAL_REFUNDED', 'REFUNDED') "
             + "<if test='delivery != null'>AND oi.delivery_status = #{delivery} </if>"
-            + "<if test='delivery == &quot;READY&quot;'>AND NOT EXISTS (SELECT 1 FROM refund r WHERE r.order_item_id = oi.id AND r.status &lt;&gt; 'FAILED') </if>"
+            + "<if test='delivery == &quot;READY&quot;'>AND (SELECT COALESCE(sum(r.quantity), 0) FROM refund r WHERE r.order_item_id = oi.id AND r.status &lt;&gt; 'FAILED') &lt; oi.quantity </if>"
             + "<if test='from != null'>AND o.ordered_at &gt;= #{from} </if>"
             + "<if test='to != null'>AND o.ordered_at &lt; #{to} </if>"
             + "ORDER BY oi.order_id DESC, oi.id DESC LIMIT #{limit} OFFSET #{offset}</script>")

@@ -56,8 +56,9 @@ class SettlementServiceTest {
     }
 
     private void refund(long[] paidItem, long amount, String refundedAt) {
-        jdbc.update("INSERT INTO refund (payment_id, order_item_id, amount, status, refunded_at) "
-                + "VALUES (?, ?, ?, 'COMPLETED', ?::timestamptz)", paidItem[1], paidItem[0], amount, refundedAt);
+        jdbc.update("INSERT INTO refund (payment_id, order_item_id, amount, quantity, status, refunded_at) "
+                + "VALUES (?, ?, ?, (SELECT quantity FROM order_item WHERE id = ?), 'COMPLETED', ?::timestamptz)",
+                paidItem[1], paidItem[0], amount, paidItem[0], refundedAt);
     }
 
     private Map<String, Object> settlement(long sellerId, LocalDate date) {

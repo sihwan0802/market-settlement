@@ -275,11 +275,18 @@ export function SellerSales({ token, run, fail, notify }) {
     });
   };
 
-  const refund = (itemId) => {
+  const refund = (itemId, remaining) => {
+    let quantity = remaining;
+    if (remaining > 1) {
+      const answer = window.prompt(`몇 개를 환불할까요? (1~${remaining})`, String(remaining));
+      if (answer === null) return;
+      quantity = Number(answer);
+      if (!Number.isInteger(quantity) || quantity < 1 || quantity > remaining) return fail(new Error(`1에서 ${remaining} 사이 숫자를 적어 주세요.`));
+    }
     const reason = window.prompt('구매자에게 환불합니다. 사유를 적어 주세요. (예: 품절)\n재고는 되돌리지 않습니다.')?.trim();
     if (!reason) return;
     run(async () => {
-      await api(`/api/seller/orders/items/${itemId}/refund`, { method: 'POST', token, body: { reason } });
+      await api(`/api/seller/orders/items/${itemId}/refund`, { method: 'POST', token, body: { reason, quantity } });
       list.reload();
       notify('환불했습니다.');
     });
@@ -305,7 +312,7 @@ export function SellerSales({ token, run, fail, notify }) {
           <tr key={l.itemId}>
             <td>{l.orderId}번<br />{dateTime(l.orderedAt)}<br />{ORDER_STATUS[l.status] ?? l.status}</td>
             <td>{l.productName}</td>
-            <td className="num">{l.quantity}</td>
+            <td className="num">{l.quantity}{l.refundedQuantity > 0 && !l.refunded && <div className="note">{l.refundedQuantity}개 환불</div>}</td>
             <td className="num">{won(l.amount)}</td>
             <td>{l.recipient ? <>{l.recipient}, {l.phone}<br />{l.address}</> : '없음'}</td>
             <td>
@@ -318,7 +325,7 @@ export function SellerSales({ token, run, fail, notify }) {
                   <button>발송</button>
                 </form>
               )}
-              {!l.refunded && l.deliveryStatus === 'READY' && <button type="button" onClick={() => refund(l.itemId)}>환불</button>}
+              {!l.refunded && l.deliveryStatus === 'READY' && <button type="button" onClick={() => refund(l.itemId, l.quantity - l.refundedQuantity)}>환불</button>}
             </td>
           </tr>
         )}

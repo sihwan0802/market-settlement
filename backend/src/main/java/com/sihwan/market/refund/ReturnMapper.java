@@ -23,13 +23,14 @@ public interface ReturnMapper {
             + "FROM order_item oi JOIN orders o ON o.id = oi.order_id JOIN seller s ON s.id = oi.seller_id "
             + "WHERE oi.id = #{itemId} AND oi.order_id = #{orderId} AND o.status IN ('PAID', 'PARTIAL_REFUNDED') "
             + "AND " + RETURNABLE + " "
-            + "AND NOT EXISTS (SELECT 1 FROM refund r WHERE r.order_item_id = oi.id AND r.status <> 'FAILED')")
+            + "AND (SELECT COALESCE(sum(r.quantity), 0) FROM refund r WHERE r.order_item_id = oi.id AND r.status <> 'FAILED') < oi.quantity "
+            + "AND NOT EXISTS (SELECT 1 FROM refund r WHERE r.order_item_id = oi.id AND r.status = 'REQUESTED')")
     int insert(@Param("orderId") long orderId, @Param("itemId") long itemId, @Param("type") String type,
                @Param("reason") String reason, @Param("detail") String detail);
 
-    // 환불이 접수된 신청은 거절하거나 취소할 수 없다
+    // 환불을 처리 중인 신청은 거절하거나 취소할 수 없다
     String NO_REFUND = "AND NOT EXISTS (SELECT 1 FROM refund r WHERE r.order_item_id = return_request.order_item_id "
-            + "AND r.status <> 'FAILED')";
+            + "AND r.status = 'REQUESTED')";
 
     @Update("UPDATE return_request SET status = 'CANCELED', closed_at = now() "
             + "WHERE order_item_id = #{itemId} AND status = 'REQUESTED' " + NO_REFUND)

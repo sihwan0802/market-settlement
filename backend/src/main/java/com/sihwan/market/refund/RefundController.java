@@ -1,5 +1,7 @@
 package com.sihwan.market.refund;
 
+import com.sihwan.market.refund.RefundDtos.PreviewRequest;
+import com.sihwan.market.refund.RefundDtos.PreviewResponse;
 import com.sihwan.market.refund.RefundDtos.RefundRequest;
 import com.sihwan.market.refund.RefundDtos.RefundResponse;
 import jakarta.validation.Valid;
@@ -25,5 +27,11 @@ public class RefundController {
     public RefundResponse refund(@AuthenticationPrincipal Jwt jwt, @PathVariable long orderId,
                                  @Valid @RequestBody RefundRequest req) {
         return service.refund(Long.parseLong(jwt.getSubject()), orderId, req);
+    }
+
+    @PostMapping("/preview")
+    public PreviewResponse preview(@AuthenticationPrincipal Jwt jwt, @PathVariable long orderId,
+                                   @Valid @RequestBody PreviewRequest req) {
+        return service.preview(Long.parseLong(jwt.getSubject()), orderId, req.lines());
     }
 }

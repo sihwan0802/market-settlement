@@ -1,5 +1,6 @@
 package com.sihwan.market.order;
 
+import java.util.List;
 import java.util.Optional;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -45,7 +46,7 @@ public interface ShippingMapper {
             + "AND EXISTS (SELECT 1 FROM refund r WHERE r.order_item_id = other.id AND r.status = 'REQUESTED'))")
     boolean hasSiblingRefundInProgress(@Param("itemId") long itemId);
 
-    @Select("SELECT count(*) " + SIBLINGS
-            + "AND NOT EXISTS (SELECT 1 FROM refund r WHERE r.order_item_id = other.id AND r.status = 'COMPLETED')")
-    int countSiblingsNotRefunded(@Param("itemId") long itemId);
+    @Select("SELECT other.id " + SIBLINGS
+            + "AND other.quantity > (SELECT COALESCE(sum(r.quantity), 0) FROM refund r WHERE r.order_item_id = other.id AND r.status = 'COMPLETED')")
+    List<Long> findSiblingsNotRefunded(@Param("itemId") long itemId);
 }

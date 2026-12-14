@@ -99,8 +99,9 @@ FROM seed_orders o
 JOIN (SELECT order_n, sum(amount) AS total FROM seed_items GROUP BY order_n) t ON t.order_n = o.n
 LEFT JOIN seed_refund_cnt c ON c.order_n = o.n;
 
-INSERT INTO refund (id, payment_id, order_item_id, amount, reason, status, refunded_at) OVERRIDING SYSTEM VALUE
-SELECT :rb + n, :pb + order_n, :oib + item_n, amount, 'seed', 'COMPLETED', refunded_at FROM seed_refunds;
+INSERT INTO refund (id, payment_id, order_item_id, amount, quantity, reason, status, refunded_at) OVERRIDING SYSTEM VALUE
+SELECT :rb + r.n, :pb + r.order_n, :oib + r.item_n, r.amount, oi.quantity, 'seed', 'COMPLETED', r.refunded_at
+FROM seed_refunds r JOIN order_item oi ON oi.id = :oib + r.item_n;
 
 SELECT setval(pg_get_serial_sequence('orders', 'id'), (SELECT max(id) FROM orders));
 SELECT setval(pg_get_serial_sequence('order_item', 'id'), (SELECT max(id) FROM order_item));

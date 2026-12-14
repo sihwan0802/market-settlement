@@ -47,7 +47,7 @@ public class SellerOrderController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void refund(@AuthenticationPrincipal Jwt jwt, @PathVariable long itemId,
                        @Valid @RequestBody SellerRefundRequest req) {
-        refunds.refundBySeller(Long.parseLong(jwt.getSubject()), itemId, req.reason().strip());
+        refunds.refundBySeller(Long.parseLong(jwt.getSubject()), itemId, req.quantity(), req.reason().strip());
     }
 
     @GetMapping

@@ -275,6 +275,16 @@ export function SellerSales({ token, run, fail, notify }) {
     });
   };
 
+  const refund = (itemId) => {
+    const reason = window.prompt('구매자에게 환불합니다. 사유를 적어 주세요. (예: 품절)\n재고는 되돌리지 않습니다.')?.trim();
+    if (!reason) return;
+    run(async () => {
+      await api(`/api/seller/orders/items/${itemId}/refund`, { method: 'POST', token, body: { reason } });
+      list.reload();
+      notify('환불했습니다.');
+    });
+  };
+
   return (
     <section>
       <h2>판매내역</h2>
@@ -308,6 +318,7 @@ export function SellerSales({ token, run, fail, notify }) {
                   <button>발송</button>
                 </form>
               )}
+              {!l.refunded && l.deliveryStatus === 'READY' && <button type="button" onClick={() => refund(l.itemId)}>환불</button>}
             </td>
           </tr>
         )}

@@ -9,6 +9,7 @@ import com.sihwan.market.order.ShippingMapper;
 import com.sihwan.market.payment.Payment;
 import com.sihwan.market.payment.PaymentMapper;
 import com.sihwan.market.payment.PortOneClient;
+import com.sihwan.market.product.ProductMapper;
 import com.sihwan.market.product.StockReservation;
 import com.sihwan.market.refund.RefundDtos.RefundRequest;
 import com.sihwan.market.refund.RefundDtos.RefundResponse;
@@ -34,12 +35,16 @@ public class RefundService {
     private final PointMapper points;
     private final NotificationMapper notifications;
 
+    private final ProductMapper products;
+
     private record Accepted(long id, long amount) {}
 
     public RefundService(OrderMapper orders, PaymentMapper payments, RefundMapper refunds,
                          PortOneClient portOne, TransactionTemplate tx, StockReservation reservation,
                          ShippingMapper shipping, ReturnMapper returns,
-                         PointMapper points, NotificationMapper notifications) {
+                         PointMapper points, NotificationMapper notifications,
+                         ProductMapper products) {
+        this.products = products;
         this.notifications = notifications;
         this.points = points;
         this.returns = returns;
@@ -62,16 +67,34 @@ public class RefundService {
         OrderItem item = orders.findItem(orderId, req.orderItemId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "주문 항목이 없습니다"));
         String reason = req.reason() == null || req.reason().isBlank() ? DEFAULT_REASON : req.reason();
-        return execute(item, reason, 0, () -> {
+        return execute(item, reason, 0, false, () -> {
             if (!"READY".equals(orders.findItem(orderId, item.id()).orElseThrow().deliveryStatus())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "발송된 상품은 반품을 신청해 주세요");
             }
         });
     }
 
+    /** 판매자가 품절 등으로 발송 전에 돌려주는 환불. 자기 가게의 항목만 된다. */
+    public RefundResponse refundBySeller(long memberId, long itemId, String reason) {
+        long sellerId = products.findSellerId(memberId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "판매자 정보가 없습니다"));
+        long orderId = orders.findOrderIdOfSellerItem(itemId, sellerId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "주문 항목이 없습니다"));
+        Order order = orders.findById(orderId).orElseThrow();
+        if (!"PAID".equals(order.status()) && !"PARTIAL_REFUNDED".equals(order.status())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "환불할 수 없는 주문 상태입니다");
+        }
+        OrderItem item = orders.findItem(orderId, itemId).orElseThrow();
+        return execute(item, reason, 0, true, () -> {
+            if (!"READY".equals(orders.findItem(orderId, itemId).orElseThrow().deliveryStatus())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "발송한 상품은 환불할 수 없습니다");
+            }
+        });
+    }
+
     /** 반품 상품 회수를 확인한 환불. 반품 배송비만큼 덜 돌려준다. */
     RefundResponse refundReturned(OrderItem item, long returnFee) {
-        return execute(item, "반품 회수 확인", returnFee, () -> {
+        return execute(item, "반품 회수 확인", returnFee, false, () -> {
             if (!returns.hasOpen(item.id())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 처리한 신청입니다");
             }
@@ -79,7 +102,7 @@ public class RefundService {
     }
 
     /** check는 주문 행을 잠근 상태에서 부른다. */
-    private RefundResponse execute(OrderItem item, String reason, long returnFee, Runnable check) {
+    private RefundResponse execute(OrderItem item, String reason, long returnFee, boolean bySeller, Runnable check) {
         long orderId = item.orderId();
         Payment payment = payments.findPaidByOrderId(orderId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "환불할 결제가 없습니다"));
@@ -98,7 +121,7 @@ public class RefundService {
                 long charged = Math.min(returnFee, paid + outbound - 1);
                 long fee = outbound - charged; // 음수면 판매자가 받는 반품 배송비 (수수료 없음)
                 long amount = paid + fee;
-                return new Accepted(refunds.insertRequested(payment.id(), item.id(), amount, fee, discount, reason), amount);
+                return new Accepted(refunds.insertRequested(payment.id(), item.id(), amount, fee, discount, reason, bySeller), amount);
             });
         } catch (DuplicateKeyException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 환불 처리된 항목입니다");
@@ -143,7 +166,8 @@ public class RefundService {
             if (refunds.markCompleted(refundId) == 0) {
                 return null;
             }
-            if (!returns.isReturningDefect(item.id())) {
+            boolean bySeller = refunds.isBySeller(refundId);
+            if (!bySeller && !returns.isReturningDefect(item.id())) {
                 if (item.optionId() == null) {
                     orders.increaseStock(item.productId(), item.quantity());
                 } else {
@@ -161,7 +185,8 @@ public class RefundService {
                 points.take(buyerId, earned);
                 points.record(buyerId, -earned, "REVOKE", orderId);
             }
-            notifications.toMember(buyerId, "환불이 완료되었습니다 (주문 " + orderId + "번)", "orders");
+            notifications.toMember(buyerId,
+                    (bySeller ? "판매자 사정으로 환불되었습니다" : "환불이 완료되었습니다") + " (주문 " + orderId + "번)", "orders");
             reservation.invalidateAfterCommit(item.productId());
             boolean all = refunds.countCompleted(orderId) >= orders.countItems(orderId);
             String status = all ? "REFUNDED" : "PARTIAL_REFUNDED";

@@ -1,7 +1,9 @@
 package com.sihwan.market.order;
 
 import com.sihwan.market.order.OrderDtos.SellerLine;
+import com.sihwan.market.order.OrderDtos.SellerRefundRequest;
 import com.sihwan.market.order.OrderDtos.ShipRequest;
+import com.sihwan.market.refund.RefundService;
 import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.List;
@@ -26,7 +28,10 @@ public class SellerOrderController {
 
     private final OrderService service;
 
-    public SellerOrderController(OrderQueryService query, OrderService service) {
+    private final RefundService refunds;
+
+    public SellerOrderController(OrderQueryService query, OrderService service, RefundService refunds) {
+        this.refunds = refunds;
         this.query = query;
         this.service = service;
     }
@@ -36,6 +41,13 @@ public class SellerOrderController {
     public void ship(@AuthenticationPrincipal Jwt jwt, @PathVariable long itemId,
                      @Valid @RequestBody ShipRequest req) {
         service.ship(Long.parseLong(jwt.getSubject()), itemId, req.trackingNo());
+    }
+
+    @PostMapping("/items/{itemId}/refund")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void refund(@AuthenticationPrincipal Jwt jwt, @PathVariable long itemId,
+                       @Valid @RequestBody SellerRefundRequest req) {
+        refunds.refundBySeller(Long.parseLong(jwt.getSubject()), itemId, req.reason().strip());
     }
 
     @GetMapping

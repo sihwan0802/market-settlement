@@ -1,5 +1,6 @@
 package com.sihwan.market.order;
 
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -77,6 +78,34 @@ class ShippingTest {
     }
 
     @Test
+    void seller_refunds_unshipped_item_without_restocking() throws Exception {
+        String seller = login("SELLER");
+        String buyer = login("BUYER");
+        long orderId = order(seller, buyer);
+        long item = itemId(buyer, orderId);
+        String refund = "/api/seller/orders/items/" + item + "/refund";
+        String body = "{\"reason\":\"품절\"}";
+
+        send(seller, refund, body).andExpect(status().isConflict()); // 결제 전
+
+        String paymentId = "order-" + orderId + "-seller-refund";
+        when(portOne.get(paymentId)).thenReturn(new PortOnePayment("PAID", new PortOnePayment.Amount(1000), "KRW"));
+        send(buyer, "/api/orders/" + orderId + "/payments", "{\"paymentId\":\"%s\"}".formatted(paymentId))
+                .andExpect(status().isOk());
+        send(login("SELLER"), refund, body).andExpect(status().isNotFound()); // 남의 가게
+        send(seller, refund, "{\"reason\":\" \"}").andExpect(status().isBadRequest());
+        send(seller, refund, body).andExpect(status().isNoContent());
+        send(seller, refund, body).andExpect(status().isConflict()); // 두 번
+        verify(portOne).cancel(paymentId, 1000, "품절");
+
+        String res = mvc.perform(get("/api/orders/" + orderId).header("Authorization", buyer))
+                .andExpect(jsonPath("$.status").value("REFUNDED"))
+                .andReturn().getResponse().getContentAsString();
+        long productId = json.readTree(res).get("items").get(0).get("productId").asLong();
+        mvc.perform(get("/api/products/" + productId)).andExpect(jsonPath("$.stock").value(4)); // 5개 중 1개 주문, 되돌리지 않음
+    }
+
+    @Test
     void paid_item_ships_then_cannot_be_refunded_and_is_received() throws Exception {
         String seller = login("SELLER");
         String buyer = login("BUYER");
@@ -101,6 +130,7 @@ class ShippingTest {
                 .andExpect(jsonPath("$[0].deliveryStatus").value("SHIPPED"));
         send(buyer, "/api/orders/" + orderId + "/refunds", "{\"orderItemId\":%d}".formatted(item))
                 .andExpect(status().isConflict());
+        send(seller, "/api/seller/orders/items/" + item + "/refund", "{\"reason\":\"품절\"}").andExpect(status().isConflict());
         send(buyer, receive, "").andExpect(status().isNoContent());
         mvc.perform(get("/api/orders/" + orderId).header("Authorization", buyer))
                 .andExpect(jsonPath("$.items[0].deliveryStatus").value("DELIVERED"))

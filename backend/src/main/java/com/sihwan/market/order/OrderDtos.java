@@ -35,6 +35,8 @@ public final class OrderDtos {
 
     public record ShipRequest(@Size(max = 50) String trackingNo) {}
 
+    public record SellerRefundRequest(@NotBlank @Size(max = 200) String reason) {}
+
     public record CreatedResponse(long id, long totalAmount) {}
 
     public record OrderRow(long id, String status, long totalAmount, OffsetDateTime orderedAt,

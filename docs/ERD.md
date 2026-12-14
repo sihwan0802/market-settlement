@@ -124,6 +124,7 @@ erDiagram
         varchar reason
         varchar status
         timestamptz refunded_at
+        boolean by_seller "판매자가 먼저 돌려준 환불, 재고 복구 안 함"
     }
     SETTLEMENT {
         bigint id PK

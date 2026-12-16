@@ -9,7 +9,7 @@ import { Cart, finishRedirect, Orders, ProductDetail, Products, Wishes } from '.
 // 화면 이름은 주소의 # 뒤에 둔다. 라우터 없이도 뒤로가기와 새로고침이 된다 (#product/3, #search/컵)
 const MENU = {
   BUYER: [['', '전체 상품'], ['orders', '주문내역'], ['wishes', '찜']],
-  SELLER: [['', '전체 상품'], ['seller-products', '상품관리'], ['sales', '판매내역'], ['returns', '반품·교환'], ['questions', '문의'], ['settlements', '정산내역']],
+  SELLER: [['', '전체 상품'], ['seller-new', '상품등록'], ['seller-products', '상품관리'], ['sales', '판매내역'], ['returns', '반품·교환'], ['questions', '문의'], ['settlements', '정산내역']],
   ADMIN: [['', '전체 상품'], ['admin', '정산 관리'], ['admin-reconciliation', 'PG 대사'], ['admin-orders', '주문'], ['admin-refunds', '환불'], ['admin-coupons', '쿠폰'], ['admin-sellers', '입점'], ['admin-members', '회원'], ['admin-products', '상품 관리'], ['admin-reports', '신고'], ['admin-notices', '공지'], ['admin-inquiries', '문의']],
 };
 
@@ -135,6 +135,7 @@ export default function App() {
     cart: <Cart {...shared} cart={cart} setCart={setCart} />,
     orders: <Orders {...shared} />,
     wishes: <Wishes {...shared} />,
+    'seller-new': <SellerProducts {...shared} register />,
     'seller-products': <SellerProducts {...shared} />,
     sales: <SellerSales {...shared} />,
     questions: <SellerQuestions {...shared} />,

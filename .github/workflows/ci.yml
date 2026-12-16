@@ -3,6 +3,8 @@ name: CI
 on:
   push:
     branches: [main]
+    # 문서만 바뀐 머지는 CI를 돌리지 않는다. Deploy는 CI 뒤에 이어지므로 재배포(앱 재시작)도 없다
+    paths-ignore: ["**.md", "docs/**"]
   pull_request:
 
 jobs:

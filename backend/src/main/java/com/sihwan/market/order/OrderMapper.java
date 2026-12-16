@@ -105,7 +105,7 @@ public interface OrderMapper {
     Optional<Long> findOrderIdOfSellerItem(@Param("itemId") long itemId, @Param("sellerId") long sellerId);
 
     // 결제됐고 배송지가 있으며 환불이 걸려 있지 않은 항목만 발송한다
-    @Update("UPDATE order_item oi SET delivery_status = 'SHIPPED', tracking_no = #{trackingNo,jdbcType=VARCHAR} "
+    @Update("UPDATE order_item oi SET delivery_status = 'SHIPPED', tracking_no = #{trackingNo,jdbcType=VARCHAR}, shipped_at = now() "
             + "FROM orders o WHERE o.id = oi.order_id AND oi.id = #{itemId} AND oi.delivery_status = 'READY' "
             + "AND o.status IN ('PAID', 'PARTIAL_REFUNDED') AND o.recipient IS NOT NULL "
             + "AND (SELECT COALESCE(sum(r.quantity), 0) FROM refund r WHERE r.order_item_id = oi.id AND r.status <> 'FAILED') < oi.quantity "
@@ -115,6 +115,15 @@ public interface OrderMapper {
     @Update("UPDATE order_item SET delivery_status = 'DELIVERED', delivered_at = now() "
             + "WHERE id = #{itemId} AND order_id = #{orderId} AND delivery_status = 'SHIPPED'")
     int receive(@Param("orderId") long orderId, @Param("itemId") long itemId);
+
+    record Unconfirmed(long buyerId, long orderId, long itemId) {}
+
+    // 반품·교환을 신청해 둔 상품과 전부 환불한 상품은 빼고
+    @Select("SELECT o.buyer_id, oi.order_id, oi.id AS item_id FROM order_item oi JOIN orders o ON o.id = oi.order_id "
+            + "WHERE oi.delivery_status = 'SHIPPED' AND oi.shipped_at < now() - interval '7 days' "
+            + "AND NOT EXISTS (SELECT 1 FROM return_request rr WHERE rr.order_item_id = oi.id AND rr.status = 'REQUESTED') "
+            + "AND (SELECT COALESCE(sum(r.quantity), 0) FROM refund r WHERE r.order_item_id = oi.id AND r.status = 'COMPLETED') < oi.quantity")
+    List<Unconfirmed> findUnconfirmed();
 
     // 결제되지 않은 주문(CREATED, CANCELED)은 판매가 아니므로 뺀다. READY는 환불되지 않아 발송해야 하는 것만
     @Select("<script>SELECT o.id AS order_id, oi.id AS item_id, o.status, o.ordered_at, oi.product_id, oi.product_name || COALESCE(' (' || oi.option_name || ')', '') AS product_name, "

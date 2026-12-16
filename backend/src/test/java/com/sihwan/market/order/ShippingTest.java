@@ -30,6 +30,8 @@ class ShippingTest {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @MockitoBean PortOneClient portOne;
+    @Autowired AutoReceiveService autoReceive;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     private ResultActions send(String token, String url, String body) throws Exception {
         return mvc.perform(post(url).header("Authorization", token).contentType(MediaType.APPLICATION_JSON).content(body));
@@ -60,6 +62,41 @@ class ShippingTest {
         String res = mvc.perform(get("/api/orders/" + orderId).header("Authorization", buyer))
                 .andReturn().getResponse().getContentAsString();
         return json.readTree(res).get("items").get(0).get("id").asLong();
+    }
+
+    @Test
+    void shipped_item_is_received_automatically_after_seven_days() throws Exception {
+        String seller = login("SELLER");
+        String buyer = login("BUYER");
+        long orderId = order(seller, buyer);
+        long item = itemId(buyer, orderId);
+        String paymentId = "order-" + orderId + "-auto";
+        when(portOne.get(paymentId)).thenReturn(new PortOnePayment("PAID", new PortOnePayment.Amount(1000), "KRW"));
+        send(buyer, "/api/orders/" + orderId + "/payments", "{\"paymentId\":\"%s\"}".formatted(paymentId))
+                .andExpect(status().isOk());
+        send(seller, "/api/seller/orders/items/" + item + "/ship", "{}").andExpect(status().isNoContent());
+
+        autoReceive.receiveOverdue();
+        assertDelivery(buyer, orderId, "SHIPPED"); // 아직 7일 전
+
+        jdbc.update("UPDATE order_item SET shipped_at = now() - interval '8 days' WHERE id = ?", item);
+        send(buyer, "/api/orders/" + orderId + "/items/" + item + "/return",
+                "{\"type\":\"RETURN\",\"reason\":\"DEFECT\",\"detail\":\"d\"}").andExpect(status().isCreated());
+        autoReceive.receiveOverdue();
+        assertDelivery(buyer, orderId, "SHIPPED"); // 반품 신청 중
+
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .delete("/api/orders/" + orderId + "/items/" + item + "/return").header("Authorization", buyer))
+                .andExpect(status().isNoContent());
+        autoReceive.receiveOverdue();
+        assertDelivery(buyer, orderId, "DELIVERED");
+        org.junit.jupiter.api.Assertions.assertEquals(10L,
+                jdbc.queryForObject("SELECT points_earned FROM order_item WHERE id = ?", Long.class, item));
+    }
+
+    private void assertDelivery(String buyer, long orderId, String expected) throws Exception {
+        mvc.perform(get("/api/orders/" + orderId).header("Authorization", buyer))
+                .andExpect(jsonPath("$.items[0].deliveryStatus").value(expected));
     }
 
     @Test

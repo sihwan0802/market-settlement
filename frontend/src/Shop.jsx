@@ -768,6 +768,9 @@ export function Orders({ token, run, fail, notify }) {
           onClose={() => setClaim(null)} />
       )}
       <Pager {...list} />
+      {list.rows?.some((o) => o.items.some((i) => i.deliveryStatus === 'SHIPPED')) && (
+        <p className="note">발송 후 7일이 지나면 자동으로 수령확인됩니다.</p>
+      )}
       {list.rows?.some((o) => o.status === 'CREATED') && (
         <p className="note">결제를 마치지 못한 주문은 30분(선착순 상품은 10분) 뒤 자동 취소됩니다.</p>
       )}

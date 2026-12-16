@@ -58,6 +58,21 @@ public interface ReturnMapper {
             + "WHERE rr.id = #{id} AND s.member_id = #{memberId}")
     Optional<Open> findOfSeller(@Param("id") long id, @Param("memberId") long memberId);
 
+    // 정지된 판매자는 로그인할 수 없어서 관리자가 대신 처리한다
+    String SUSPENDED_SELLER = "FROM return_request rr JOIN order_item oi ON oi.id = rr.order_item_id "
+            + "JOIN seller s ON s.id = oi.seller_id JOIN member m ON m.id = s.member_id AND m.suspended_at IS NOT NULL ";
+
+    @Select("SELECT rr.id, oi.order_id, oi.id AS item_id, rr.type, rr.reason, rr.return_fee, rr.quantity "
+            + SUSPENDED_SELLER + "WHERE rr.id = #{id}")
+    Optional<Open> findOfSuspendedSeller(@Param("id") long id);
+
+    // 관리자에게는 구매자의 배송 정보를 내리지 않는다
+    @Select("SELECT rr.id, oi.order_id, '[' || s.store_name || '] ' || oi.product_name || COALESCE(' (' || oi.option_name || ')', '') AS product_name, "
+            + "rr.quantity, oi.unit_price * rr.quantity AS amount, rr.type, rr.reason, rr.detail, rr.return_fee, rr.status, rr.reply, "
+            + "rr.requested_at, NULL AS recipient, NULL AS phone, NULL AS address "
+            + SUSPENDED_SELLER + "WHERE rr.status = 'REQUESTED' ORDER BY rr.id LIMIT #{size} OFFSET #{offset}")
+    List<ReturnDtos.SellerReturn> findOfSuspendedSellers(@Param("size") int size, @Param("offset") int offset);
+
     @Update("UPDATE order_item SET delivery_status = 'SHIPPED', tracking_no = #{trackingNo,jdbcType=VARCHAR}, "
             + "shipped_at = now(), delivered_at = NULL WHERE id = #{itemId}")
     void reship(@Param("itemId") long itemId, @Param("trackingNo") String trackingNo);

@@ -67,6 +67,25 @@ public class ReturnController {
         service.reject(id(jwt), returnId, req.reply());
     }
 
+    @GetMapping("/api/admin/returns")
+    public List<ReturnDtos.SellerReturn> suspendedList(@RequestParam(defaultValue = "0") int page,
+                                                       @RequestParam(defaultValue = "20") int size) {
+        int safeSize = Math.min(Math.max(size, 1), 100);
+        return returns.findOfSuspendedSellers(safeSize, Math.max(page, 0) * safeSize);
+    }
+
+    @PostMapping("/api/admin/returns/{returnId}/refund")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void refundByAdmin(@PathVariable long returnId) {
+        service.refundByAdmin(returnId);
+    }
+
+    @PostMapping("/api/admin/returns/{returnId}/reject")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void rejectByAdmin(@PathVariable long returnId, @Valid @RequestBody ReturnDtos.RejectRequest req) {
+        service.rejectByAdmin(returnId, req.reply());
+    }
+
     private static long id(Jwt jwt) {
         return Long.parseLong(jwt.getSubject());
     }

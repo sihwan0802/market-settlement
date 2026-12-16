@@ -132,4 +132,41 @@ class ReturnTest {
         verify(portOne).cancel(eq(b.paymentId()), eq(23000L), anyString());
         assertEquals(6, stock(product));
     }
+
+    @Test
+    void admin_handles_returns_only_while_the_seller_is_suspended() throws Exception {
+        String seller = login("SELLER");
+        String buyer = login("BUYER");
+        String admin = admin();
+        send(put("/api/seller/shipping-policy"), seller, "{\"shippingFee\":3000,\"freeShippingOver\":0}", 204);
+        long product = send(post("/api/products"), seller,
+                "{\"name\":\"컵\",\"price\":10000,\"stock\":10,\"flashSale\":false}", 201).get("id").asLong();
+        Bought a = buyAndShip(seller, buyer, product);
+        send(post("/api/orders/" + a.orderId() + "/items/" + a.itemId() + "/return"), buyer, body("EXCHANGE", "DEFECT"), 201);
+        long id = latestReturn(seller);
+
+        send(post("/api/admin/returns/" + id + "/refund"), admin, "", 404);
+        jdbc.update("UPDATE member SET suspended_at = now() WHERE id = (SELECT s.member_id FROM seller s "
+                + "JOIN product p ON p.seller_id = s.id WHERE p.id = ?)", product);
+        send(get("/api/admin/returns"), buyer, "", 403);
+        JsonNode rows = send(get("/api/admin/returns?size=100"), admin, "", 200);
+        assertEquals(true, rows.toString().contains("\"id\":" + id + ","));
+
+        send(post("/api/admin/returns/" + id + "/refund"), admin, "", 204);
+        verify(portOne).cancel(eq(a.paymentId()), eq(23000L), anyString()); // 교환은 환불로 끝난다
+        assertEquals("COMPLETED", item(buyer, a.orderId()).get("returnStatus").asString());
+        send(post("/api/admin/returns/" + id + "/reject"), admin, "{\"reply\":\"x\"}", 409);
+    }
+
+    private String admin() throws Exception {
+        String email = UUID.randomUUID() + "@test.com";
+        mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(
+                "{\"email\":\"%s\",\"password\":\"password123\",\"name\":\"t\",\"role\":\"BUYER\"}".formatted(email)))
+                .andExpect(status().isCreated());
+        jdbc.update("UPDATE member SET role = 'ADMIN' WHERE email = ?", email);
+        String res = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"%s\",\"password\":\"password123\"}".formatted(email)))
+                .andReturn().getResponse().getContentAsString();
+        return "Bearer " + json.readTree(res).get("accessToken").asString();
+    }
 }

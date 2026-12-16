@@ -59,7 +59,7 @@ public interface ReturnMapper {
     Optional<Open> findOfSeller(@Param("id") long id, @Param("memberId") long memberId);
 
     @Update("UPDATE order_item SET delivery_status = 'SHIPPED', tracking_no = #{trackingNo,jdbcType=VARCHAR}, "
-            + "delivered_at = NULL WHERE id = #{itemId}")
+            + "shipped_at = now(), delivered_at = NULL WHERE id = #{itemId}")
     void reship(@Param("itemId") long itemId, @Param("trackingNo") String trackingNo);
 
     @Select("SELECT rr.id, oi.order_id, oi.product_name || COALESCE(' (' || oi.option_name || ')', '') AS product_name, "

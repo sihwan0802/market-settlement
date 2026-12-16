@@ -25,6 +25,11 @@
 - **인증**: stateless JWT, BCrypt, 구매자/판매자/관리자 권한 분리. 주문·로그인 요청 제한(Redis).
 - 설계 결정과 이유는 [ERD와 도메인 결정](docs/ERD.md)에 있다.
 
+## PG 대사
+매일 00:30과 관리자 버튼으로 최근 7일의 결제·환불을 PortOne 기록과 맞춰 본다. 자동으로 고치지는 않고, 관리자가 확인하기 전까지 그 결제가 든 정산은 확정할 수 없다. 아래는 운영 서버에서 테스트 결제를 PortOne 콘솔에서 직접 취소한 뒤 실행한 결과다.
+
+![PG 대사 결과](docs/images/pg-reconciliation.jpg)
+
 ## 성능 (한 대 PC, 같은 시나리오 전후 비교)
 | 시나리오 | 지표 | 개선 전 | 개선 후 | 한 일 |
 | --- | --- | --- | --- | --- |
@@ -111,6 +116,7 @@ erDiagram
 | 알림 | `GET /api/me/notifications`, `GET /api/me/notifications/unread-count`, `POST /api/me/notifications/{id}/read`, `POST /api/me/notifications/read-all` |
 | 쿠폰·적립금 | 내 쿠폰 `GET/POST /api/me/coupons`(코드 등록), `GET /api/me/points`, 주문 시 `memberCouponId`·`usePoints`, 관리자 `GET/POST /api/admin/coupons` |
 | 배송비 | `GET/PUT /api/seller/shipping-policy`, `GET /api/products/{id}/shipping`, 주문 전 금액 `POST /api/orders/quote` |
+| PG 대사 (관리자) | `GET /api/admin/reconciliation`, `POST /run`, `POST /{id}/resolve` |
 | 주문·환불 (관리자) | `GET /api/admin/orders`, `GET /api/admin/refunds` |
 | 입점 심사 | 판매자 `GET/PUT /api/seller/application`, 관리자 `GET /api/admin/sellers`, `POST /api/admin/sellers/{id}/approve`, `/reject` |
 | 회원·상품 관리 (관리자) | `GET /api/admin/members`, `POST /{id}/suspend`, `/unsuspend`, `GET /api/admin/products`, `POST /{id}/block`, `/unblock` |

@@ -452,6 +452,58 @@ export function AdminSettlements({ token, run, fail, notify }) {
   );
 }
 
+const MISMATCH_TYPE = { NOT_FOUND: 'PortOne에 없음', STATUS: '결제 상태 다름', AMOUNT: '결제 금액 다름', CANCELLED: '취소 금액 다름' };
+
+export function AdminReconciliation({ token, run, fail, notify }) {
+  const [rows, setRows] = useState(null);
+  const [result, setResult] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const load = () => api('/api/admin/reconciliation', { token }).then(setRows).catch(fail);
+  useEffect(() => { load(); }, [token]);
+
+  const reconcile = () => run(async () => {
+    setBusy(true);
+    try {
+      setResult(await api('/api/admin/reconciliation/run', { method: 'POST', token }));
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  });
+
+  const resolve = (m) => {
+    const memo = window.prompt('확인한 내용을 적어 주세요. 확인 완료하면 이 결제가 든 정산을 확정할 수 있습니다.')?.trim();
+    if (!memo) return;
+    run(async () => {
+      await api(`/api/admin/reconciliation/${m.id}/resolve`, { method: 'POST', token, body: { memo } });
+      await load();
+      notify('확인 완료로 처리했습니다.');
+    });
+  };
+
+  return (
+    <section>
+      <h2>PG 대사</h2>
+      <p className="note">최근 7일의 결제·환불을 PortOne 기록과 맞춰 봅니다. 매일 00:30에 자동으로 실행됩니다.</p>
+      <button className="primary" disabled={busy} onClick={reconcile}>{busy ? '확인 중' : '지금 대사'}</button>
+      {result && <p>확인 {result.checked}건 · 불일치 {result.mismatched}건 · 확인 실패 {result.failed}건</p>}
+      <Table head={['발견', '주문번호', '내용', 'DB', 'PortOne', '상태', '']} rows={rows} empty="불일치가 없습니다.">
+        {(m) => (
+          <tr key={m.id}>
+            <td>{dateTime(m.foundAt)}</td>
+            <td><a href={`#admin-orders/${m.orderId}`}><u>{m.orderId}</u></a></td>
+            <td>{MISMATCH_TYPE[m.type]}<div className="note">{m.portonePaymentId}</div></td>
+            <td className="num">{won(m.dbAmount)}</td>
+            <td className="num">{m.pgAmount === null ? '-' : won(m.pgAmount)}</td>
+            <td>{m.resolvedAt ? <>닫힘<div className="note">{m.memo}</div></> : '확인 필요'}</td>
+            <td className="actions">{!m.resolvedAt && <button onClick={() => resolve(m)}>확인 완료</button>}</td>
+          </tr>
+        )}
+      </Table>
+    </section>
+  );
+}
+
 export function AdminOrders({ token, fail, orderId }) {
   const list = usePage(orderId ? `/api/admin/orders?orderId=${orderId}` : '/api/admin/orders', { token, fail });
 

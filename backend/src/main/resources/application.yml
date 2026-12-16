@@ -13,6 +13,10 @@ spring:
       # 사진 한 장 2MB. 리뷰는 한 번에 5장까지라 요청에는 여유를 둔다
       max-file-size: 2MB
       max-request-size: 11MB
+  task:
+    scheduling:
+      pool:
+        size: 4 # 기본 1개면 오래 걸리는 배치(PG 대사)가 주문 만료, 환불 복구를 미룬다
   data:
     redis:
       host: ${REDIS_HOST:localhost}

@@ -42,7 +42,9 @@ public interface ProductMapper {
     Optional<Product> findById(@Param("id") long id);
 
     // 검색은 앞뒤 와일드카드라 인덱스를 못 탄다. 상품이 많아지면 pg_trgm 인덱스
-    @Select("<script>SELECT " + COLUMNS + FROM + "WHERE p.status != 'HIDDEN' "
+    @Select("<script>SELECT " + COLUMNS + FROM
+            // 판매자 본인 목록에는 숨긴 상품도 나와야 다시 열 수 있다
+            + "WHERE <choose><when test='mine'>NOT p.deleted AND NOT p.blocked</when><otherwise>p.status != 'HIDDEN'</otherwise></choose> "
             + "<if test='pattern != null'>AND p.name ILIKE #{pattern} </if>"
             + "<if test='sellerId != null'>AND p.seller_id = #{sellerId} </if>"
             + "<if test='category != null'>AND p.category = #{category} </if>"
@@ -58,10 +60,10 @@ public interface ProductMapper {
     List<Product> findList(@Param("pattern") String pattern, @Param("sellerId") Long sellerId,
                            @Param("category") String category, @Param("minPrice") Long minPrice,
                            @Param("maxPrice") Long maxPrice, @Param("sort") ProductSort sort,
-                           @Param("size") int size, @Param("offset") int offset);
+                           @Param("size") int size, @Param("offset") int offset, @Param("mine") boolean mine);
 
     // 관리자가 숨긴 상품은 판매자가 상태를 바꿔도 그대로다
-    @Update("UPDATE product SET name = #{name}, price = #{price}, status = CASE WHEN blocked THEN status ELSE #{status} END, "
+    @Update("UPDATE product SET name = #{name}, price = #{price}, status = CASE WHEN blocked OR deleted THEN status ELSE #{status} END, "
             + "description = COALESCE(#{description,jdbcType=VARCHAR}, description), "
             + "image_url = COALESCE(#{imageUrl,jdbcType=VARCHAR}, image_url), "
             + "category = COALESCE(#{category,jdbcType=VARCHAR}, category) WHERE id = #{id}")
@@ -73,8 +75,8 @@ public interface ProductMapper {
     @Update("UPDATE inventory SET stock = #{stock}, updated_at = now() WHERE product_id = #{productId}")
     void updateStock(@Param("productId") long productId, @Param("stock") int stock);
 
-    @Update("UPDATE product SET status = 'HIDDEN' WHERE id = #{id}")
-    void hide(@Param("id") long id);
+    @Update("UPDATE product SET status = 'HIDDEN', deleted = TRUE WHERE id = #{id}")
+    void delete(@Param("id") long id);
 
     @Select("UPDATE product SET status = 'HIDDEN' WHERE seller_id = #{sellerId} AND status <> 'HIDDEN' RETURNING id")
     List<Long> hideAllOfSeller(@Param("sellerId") long sellerId);
@@ -88,10 +90,14 @@ public interface ProductMapper {
             + "<if test='pattern != null'>WHERE p.name ILIKE #{pattern} </if>ORDER BY p.id DESC LIMIT #{size} OFFSET #{offset}</script>")
     List<AdminRow> findForAdmin(@Param("pattern") String pattern, @Param("size") int size, @Param("offset") int offset);
 
-    @Update("UPDATE product SET blocked = TRUE, block_reason = #{reason}, status = 'HIDDEN' WHERE id = #{id} AND NOT blocked")
+    @Update("UPDATE product SET blocked = TRUE, block_reason = #{reason}, status_before_block = status, status = 'HIDDEN' "
+            + "WHERE id = #{id} AND NOT blocked")
     int block(@Param("id") long id, @Param("reason") String reason);
 
-    // 숨기기 전 상태는 따로 두지 않아서 판매 중으로 돌아간다
-    @Update("UPDATE product SET blocked = FALSE, block_reason = NULL, status = 'ON_SALE' WHERE id = #{id} AND blocked")
+    // 숨기기 전 상태로 되돌린다(기록이 없으면 품절). 판매자가 정지·탈퇴 상태면 숨긴 채로 둔다
+    @Update("UPDATE product p SET blocked = FALSE, block_reason = NULL, status = CASE WHEN EXISTS "
+            + "(SELECT 1 FROM seller s JOIN member m ON m.id = s.member_id WHERE s.id = p.seller_id "
+            + "AND (m.suspended_at IS NOT NULL OR m.withdrawn_at IS NOT NULL)) THEN 'HIDDEN' "
+            + "ELSE COALESCE(p.status_before_block, 'SOLD_OUT') END WHERE p.id = #{id} AND p.blocked")
     int unblock(@Param("id") long id);
 }

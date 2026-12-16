@@ -12,7 +12,7 @@ export const ORDER_STATUS = {
   PARTIAL_REFUNDED: '부분환불',
   REFUNDED: '환불완료',
 };
-export const PRODUCT_STATUS = { ON_SALE: '판매중', SOLD_OUT: '품절' };
+export const PRODUCT_STATUS = { ON_SALE: '판매중', SOLD_OUT: '품절', HIDDEN: '숨김' };
 export const SETTLEMENT_STATUS = { PENDING: '확정 대기', APPROVED: '확정', PAID: '지급완료' };
 export const shippingText = (p) => !p.shippingFee ? '무료'
   : `${won(p.shippingFee)}${p.freeShippingOver ? ` (${won(p.freeShippingOver)} 이상 무료)` : ''}`;

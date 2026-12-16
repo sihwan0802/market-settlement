@@ -76,7 +76,7 @@ public class ProductService {
             }
         }
         List<Product> list = products.findList(pattern, sellerId, category, minPrice, maxPrice, sort,
-                safeSize, safePage * safeSize);
+                safeSize, safePage * safeSize, false);
         if (plain) {
             cache.putList(safePage, safeSize, list);
         }
@@ -87,7 +87,7 @@ public class ProductService {
     public List<Product> mine(long memberId, String category, int page, int size) {
         int safeSize = Math.min(Math.max(size, 1), 100);
         return products.findList(null, sellerId(memberId), category, null, null, ProductSort.LATEST,
-                safeSize, Math.max(page, 0) * safeSize);
+                safeSize, Math.max(page, 0) * safeSize, true);
     }
 
     @Transactional
@@ -106,7 +106,7 @@ public class ProductService {
     @Transactional
     public void delete(long memberId, long id) {
         owned(memberId, id);
-        products.hide(id);
+        products.delete(id);
         cache.evictAfterCommit(id);
     }
 
@@ -145,7 +145,7 @@ public class ProductService {
         if (products.unblock(id) == 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "관리자가 숨긴 상품이 아닙니다");
         }
-        notifications.toSellerOfProduct(id, "관리자가 숨긴 상품이 다시 판매 중으로 열렸습니다", "seller-products");
+        notifications.toSellerOfProduct(id, "관리자의 상품 숨김이 해제되었습니다", "seller-products");
         cache.evictAfterCommit(id);
         reservation.invalidateAfterCommit(id);
     }

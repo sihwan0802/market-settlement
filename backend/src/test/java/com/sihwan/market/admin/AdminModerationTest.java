@@ -1,6 +1,7 @@
 package com.sihwan.market.admin;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -70,6 +71,32 @@ class AdminModerationTest {
 
         send(post("/api/admin/products/" + id + "/unblock"), admin, null, 204);
         send(get("/api/products/" + id), null, null, 200);
+
+        // 판매자가 삭제한 상품은 숨김을 풀어도 되살아나지 않는다
+        send(delete("/api/products/" + id), seller, null, 204);
+        send(post("/api/admin/products/" + id + "/block"), admin, "{\"reason\":\"허위 광고\"}", 204);
+        send(post("/api/admin/products/" + id + "/unblock"), admin, null, 204);
+        send(get("/api/products/" + id), null, null, 404);
+    }
+
+    @Test
+    void seller_still_sees_hidden_products_but_not_deleted_ones() throws Exception {
+        String seller = login(signup("SELLER"));
+        long id = json.readTree(mvc.perform(post("/api/products").header("Authorization", "Bearer " + seller)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"숨김\",\"price\":1000,\"stock\":3,\"flashSale\":false}"))
+                .andReturn().getResponse().getContentAsString()).get("id").asLong();
+        send(put("/api/products/" + id), seller, "{\"name\":\"숨김\",\"price\":1000,\"stock\":3,\"status\":\"HIDDEN\"}", 200);
+        assertEquals(1, mine(seller));
+
+        send(delete("/api/products/" + id), seller, null, 204);
+        assertEquals(0, mine(seller));
+        send(put("/api/products/" + id), seller, "{\"name\":\"숨김\",\"price\":1000,\"stock\":3,\"status\":\"ON_SALE\"}", 200);
+        send(get("/api/products/" + id), null, null, 404);
+    }
+
+    private int mine(String seller) throws Exception {
+        return json.readTree(mvc.perform(get("/api/seller/products").header("Authorization", "Bearer " + seller))
+                .andReturn().getResponse().getContentAsString()).size();
     }
 
     @Test

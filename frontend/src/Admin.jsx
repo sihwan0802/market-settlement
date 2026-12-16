@@ -152,7 +152,7 @@ export function AdminProducts({ token, run, fail, notify }) {
               <td>{p.blocked ? `관리자가 숨김 (${p.blockReason})` : { ON_SALE: '판매중', SOLD_OUT: '품절', HIDDEN: '판매자가 숨김' }[p.status]}</td>
               <td className="actions">
                 {p.blocked
-                  ? <button onClick={() => window.confirm(`${p.name} 상품을 다시 열까요?`) && send(p.id, 'unblock', undefined, '다시 열었습니다.')}>숨김 해제</button>
+                  ? <button onClick={() => window.confirm(`${p.name} 상품의 숨김을 해제할까요? 숨기기 전 상태로 돌아갑니다.`) && send(p.id, 'unblock', undefined, '숨김을 해제했습니다.')}>숨김 해제</button>
                   : <button onClick={() => setTarget(target === p.id ? null : p.id)} aria-expanded={target === p.id}>숨기기</button>}
               </td>
             </tr>
@@ -398,7 +398,7 @@ export function AdminSettlements({ token, run, fail, notify }) {
       <section>
         <h2>정산 실행</h2>
         <form className="inline" onSubmit={daily}>
-          <label>정산 날짜<input name="date" type="date" defaultValue={yesterday} required /></label>
+          <label>정산 날짜<input name="date" type="date" defaultValue={yesterday} max={yesterday} required /></label>
           <button className="primary">실행</button>
         </form>
         {result && (

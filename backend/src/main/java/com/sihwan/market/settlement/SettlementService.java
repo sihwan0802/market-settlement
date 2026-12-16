@@ -168,6 +168,9 @@ public class SettlementService {
         if (findInconsistent(day, day).contains(id)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "원천 금액과 맞지 않아 확정할 수 없습니다");
         }
+        if (mapper.hasPgMismatch(id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "PG 대사 불일치가 있는 결제가 들어 있어 확정할 수 없습니다");
+        }
         tx.executeWithoutResult(s -> {
             if (mapper.approve(id, adminId) == 0) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 확정된 정산입니다");

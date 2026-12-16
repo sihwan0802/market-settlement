@@ -53,6 +53,16 @@ public interface SettlementMapper {
             + "WHERE id = #{id} AND status = 'PENDING'")
     int approve(@Param("id") long id, @Param("adminId") long adminId);
 
+    // 이 정산의 원천(판매, 배송비, 환불)이 나온 결제에 안 닫힌 PG 불일치가 있는가
+    @Select("SELECT EXISTS (SELECT 1 FROM settlement_item si "
+            + "LEFT JOIN order_item oi ON si.source_type = 'SALE' AND oi.id = si.source_id "
+            + "LEFT JOIN order_shipping os ON si.source_type = 'SHIPPING' AND os.id = si.source_id "
+            + "LEFT JOIN refund r ON si.source_type = 'REFUND' AND r.id = si.source_id "
+            + "JOIN payment p ON p.id = r.payment_id OR p.order_id = COALESCE(oi.order_id, os.order_id) "
+            + "JOIN pg_mismatch m ON m.payment_id = p.id AND m.resolved_at IS NULL "
+            + "WHERE si.settlement_id = #{id})")
+    boolean hasPgMismatch(@Param("id") long id);
+
     @Select("SELECT id, fee_rate FROM seller")
     List<SellerFee> findFeeRates();
 

@@ -58,6 +58,15 @@ class AdminSettlementTest {
     }
 
     @Test
+    void settlement_cannot_run_for_today_or_later() throws Exception {
+        String admin = login("ADMIN");
+        String today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).toString();
+        for (String url : new String[] {"/api/admin/settlements", "/api/admin/settlements/daily"}) {
+            mvc.perform(post(url).param("date", today).header("Authorization", admin)).andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
     void seller_sees_only_own_settlements() throws Exception {
         String[] mine = {seller(), seller()};
         jdbc.update("INSERT INTO settlement (seller_id, settle_date, gross_sales, refund_amount, fee_rate, fee_amount, net_amount) "

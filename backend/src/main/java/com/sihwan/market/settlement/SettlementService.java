@@ -59,6 +59,9 @@ public class SettlementService {
         try {
             created = settle(date);
         } catch (ResponseStatusException e) {
+            if (e.getStatusCode() != HttpStatus.CONFLICT) {
+                throw e;
+            }
             skipped = true;
             log.info("정산 건너뜀: {}", e.getReason()); // 다른 서버가 이미 실행 중
         }
@@ -101,6 +104,10 @@ public class SettlementService {
 
     /** 해당 날짜(KST)의 판매자별 정산을 만든다. 이미 있는 판매자는 건너뛰므로 다시 실행해도 안전하다. */
     public int settle(LocalDate date) {
+        // 하루가 끝나기 전에 정산하면 그 뒤의 판매가 어느 정산에도 들어가지 않는다
+        if (!date.isBefore(LocalDate.now(KST))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "정산은 지난 날짜만 실행할 수 있습니다");
+        }
         return lock.run(date, heartbeat -> runTimer.record(() -> doSettle(date, heartbeat)));
     }
 

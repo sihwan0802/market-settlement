@@ -39,9 +39,10 @@ public class ReturnService {
         if ("EXCHANGE".equals(req.type()) && "CHANGE_OF_MIND".equals(req.reason())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "단순변심은 교환할 수 없습니다. 반품 후 다시 주문해 주세요");
         }
+        Integer quantity = "EXCHANGE".equals(req.type()) ? null : req.quantity();
         try {
             tx.executeWithoutResult(t -> {
-                locked(orderId, () -> returns.insert(orderId, itemId, req.type(), req.reason(), req.detail().strip()),
+                locked(orderId, () -> returns.insert(orderId, itemId, req.type(), req.reason(), req.detail().strip(), quantity),
                         "반품·교환을 신청할 수 없는 상품입니다 (수령확인 후 7일까지)");
                 notifications.toSellerOfItem(itemId, "반품·교환 신청이 들어왔습니다 (주문 " + orderId + "번)", "returns");
             });
@@ -69,7 +70,7 @@ public class ReturnService {
         var open = find(memberId, id);
         OrderItem item = orders.findItem(open.orderId(), open.itemId()).orElseThrow();
         if ("RETURN".equals(open.type())) {
-            refunds.refundReturned(item, open.returnFee());
+            refunds.refundReturned(item, open.quantity(), open.returnFee());
             return;
         }
         tx.executeWithoutResult(s -> {
@@ -80,8 +81,8 @@ public class ReturnService {
             // 불량품 대신 새 상품이 하나 더 나간다. 오배송은 주문한 상품이 아직 창고에 있다
             if ("DEFECT".equals(open.reason())) {
                 int updated = item.optionId() == null
-                        ? orders.decreaseStock(item.productId(), item.quantity())
-                        : options.decreaseStock(item.optionId(), item.quantity());
+                        ? orders.decreaseStock(item.productId(), open.quantity())
+                        : options.decreaseStock(item.optionId(), open.quantity());
                 if (updated == 0) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "교환할 재고가 부족합니다");
                 }

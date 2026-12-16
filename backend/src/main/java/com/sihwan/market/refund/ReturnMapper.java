@@ -14,19 +14,20 @@ public interface ReturnMapper {
     String RETURNABLE = "(oi.delivery_status = 'SHIPPED' "
             + "OR (oi.delivery_status = 'DELIVERED' AND oi.delivered_at > now() - interval '7 days'))";
 
-    record Open(long id, long orderId, long itemId, String type, String reason, long returnFee) {}
+    record Open(long id, long orderId, long itemId, String type, String reason, long returnFee, int quantity) {}
 
-    // 신청할 수 있는 상태일 때만 넣는다. 단순변심이면 신청 시점의 가게 배송비를 반품 배송비로 고정한다
-    @Update("INSERT INTO return_request (order_item_id, type, reason, detail, return_fee) "
+    // 신청할 수 있는 상태일 때만 넣는다. 수량이 없으면 남은 수량 전체. 단순변심이면 신청 시점의 가게 배송비를 반품 배송비로 고정한다
+    @Update("INSERT INTO return_request (order_item_id, type, reason, detail, quantity, return_fee) "
             + "SELECT oi.id, #{type}, #{reason}, #{detail}, "
+            + "COALESCE(#{quantity,jdbcType=INTEGER}, oi.quantity - (SELECT COALESCE(sum(r.quantity), 0) FROM refund r WHERE r.order_item_id = oi.id AND r.status <> 'FAILED')), "
             + "CASE WHEN #{reason} = 'CHANGE_OF_MIND' THEN s.shipping_fee ELSE 0 END "
             + "FROM order_item oi JOIN orders o ON o.id = oi.order_id JOIN seller s ON s.id = oi.seller_id "
             + "WHERE oi.id = #{itemId} AND oi.order_id = #{orderId} AND o.status IN ('PAID', 'PARTIAL_REFUNDED') "
             + "AND " + RETURNABLE + " "
-            + "AND (SELECT COALESCE(sum(r.quantity), 0) FROM refund r WHERE r.order_item_id = oi.id AND r.status <> 'FAILED') < oi.quantity "
+            + "AND COALESCE(#{quantity,jdbcType=INTEGER}, 1) <= oi.quantity - (SELECT COALESCE(sum(r.quantity), 0) FROM refund r WHERE r.order_item_id = oi.id AND r.status <> 'FAILED') "
             + "AND NOT EXISTS (SELECT 1 FROM refund r WHERE r.order_item_id = oi.id AND r.status = 'REQUESTED')")
     int insert(@Param("orderId") long orderId, @Param("itemId") long itemId, @Param("type") String type,
-               @Param("reason") String reason, @Param("detail") String detail);
+               @Param("reason") String reason, @Param("detail") String detail, @Param("quantity") Integer quantity);
 
     // 환불을 처리 중인 신청은 거절하거나 취소할 수 없다
     String NO_REFUND = "AND NOT EXISTS (SELECT 1 FROM refund r WHERE r.order_item_id = return_request.order_item_id "
@@ -52,7 +53,7 @@ public interface ReturnMapper {
             + "AND reason = 'DEFECT')")
     boolean isReturningDefect(@Param("itemId") long itemId);
 
-    @Select("SELECT rr.id, oi.order_id, oi.id AS item_id, rr.type, rr.reason, rr.return_fee FROM return_request rr "
+    @Select("SELECT rr.id, oi.order_id, oi.id AS item_id, rr.type, rr.reason, rr.return_fee, rr.quantity FROM return_request rr "
             + "JOIN order_item oi ON oi.id = rr.order_item_id JOIN seller s ON s.id = oi.seller_id "
             + "WHERE rr.id = #{id} AND s.member_id = #{memberId}")
     Optional<Open> findOfSeller(@Param("id") long id, @Param("memberId") long memberId);
@@ -62,7 +63,7 @@ public interface ReturnMapper {
     void reship(@Param("itemId") long itemId, @Param("trackingNo") String trackingNo);
 
     @Select("SELECT rr.id, oi.order_id, oi.product_name || COALESCE(' (' || oi.option_name || ')', '') AS product_name, "
-            + "oi.quantity, oi.amount, rr.type, rr.reason, rr.detail, rr.return_fee, rr.status, rr.reply, "
+            + "rr.quantity, oi.unit_price * rr.quantity AS amount, rr.type, rr.reason, rr.detail, rr.return_fee, rr.status, rr.reply, "
             + "rr.requested_at, o.recipient, o.phone, o.address "
             + "FROM return_request rr JOIN order_item oi ON oi.id = rr.order_item_id "
             + "JOIN orders o ON o.id = oi.order_id "

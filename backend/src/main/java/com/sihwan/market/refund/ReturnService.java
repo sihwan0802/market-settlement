@@ -58,7 +58,24 @@ public class ReturnService {
     }
 
     public void reject(long memberId, long id, String reply) {
-        var open = find(memberId, id);
+        reject(find(memberId, id), id, reply);
+    }
+
+    public void rejectByAdmin(long id, String reply) {
+        reject(findSuspended(id), id, reply);
+    }
+
+    /** 정지된 판매자는 새 상품을 보낼 수 없어서 교환도 환불로 끝낸다. */
+    public void refundByAdmin(long id) {
+        var open = findSuspended(id);
+        OrderItem item = orders.findItem(open.orderId(), open.itemId()).orElseThrow();
+        refunds.refundReturned(item, open.quantity(), open.returnFee());
+        if ("EXCHANGE".equals(open.type())) {
+            notifications.toBuyerOfOrder(open.orderId(), "판매자 사정으로 교환 대신 환불되었습니다 (주문 " + open.orderId() + "번)", "orders");
+        }
+    }
+
+    private void reject(ReturnMapper.Open open, long id, String reply) {
         tx.executeWithoutResult(t -> {
             locked(open.orderId(), () -> returns.reject(id, reply.strip()), "거절할 수 없는 신청입니다");
             notifications.toBuyerOfOrder(open.orderId(), "반품·교환 신청이 거절되었습니다 (주문 " + open.orderId() + "번)", "orders");
@@ -97,6 +114,11 @@ public class ReturnService {
     private ReturnMapper.Open find(long memberId, long id) {
         return returns.findOfSeller(id, memberId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "신청이 없습니다"));
+    }
+
+    private ReturnMapper.Open findSuspended(long id) {
+        return returns.findOfSuspendedSeller(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "정지된 판매자의 신청이 아닙니다"));
     }
 
     // 환불 접수와 겹치지 않게 주문 행을 잠근다. 바뀐 행이 없으면 409

@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react';
-import { api, couponText, dateTime, DELIVERY_STATUS, ORDER_STATUS, Pager, SETTLEMENT_STATUS, Table, usePage, won } from './common.jsx';
+import { api, couponText, dateTime, DELIVERY_STATUS, ORDER_STATUS, Pager, RETURN_REASON, RETURN_TYPE, SETTLEMENT_STATUS, Table, usePage, won } from './common.jsx';
 
 const REFUND_STATUS = { REQUESTED: '처리중', COMPLETED: '완료', FAILED: '실패' };
 
@@ -449,6 +449,51 @@ export function AdminSettlements({ token, run, fail, notify }) {
         </section>
       )}
     </>
+  );
+}
+
+export function AdminReturns({ token, run, fail, notify }) {
+  const list = usePage('/api/admin/returns', { token, fail });
+
+  const act = (path, body, done) => run(async () => {
+    try {
+      await api(`/api/admin/returns/${path}`, { method: 'POST', token, body });
+      notify(done);
+    } finally {
+      list.reload();
+    }
+  });
+  const refund = (id) => {
+    if (window.confirm('이 신청을 환불할까요? 되돌릴 수 없습니다.')) act(`${id}/refund`, undefined, '환불했습니다.');
+  };
+  const reject = (e, id) => {
+    e.preventDefault();
+    const body = Object.fromEntries(new FormData(e.target));
+    if (window.confirm('이 신청을 거절할까요?')) act(`${id}/reject`, body, '신청을 거절했습니다.');
+  };
+
+  return (
+    <section>
+      <h2>정지 판매자 반품</h2>
+      <p className="note">정지된 판매자가 처리할 수 없는 반품·교환 신청입니다. 교환은 환불로 처리합니다.</p>
+      {list.rows?.length === 0 && <p className="empty">처리할 신청이 없습니다.</p>}
+      <ul className="posts">
+        {list.rows?.map((r) => (
+          <li key={r.id}>
+            <p className="note">주문 {r.orderId}번 · {dateTime(r.requestedAt)} · {RETURN_TYPE[r.type]} 신청</p>
+            <p>{r.productName} {r.quantity}개 · {won(r.amount)}</p>
+            <p>{RETURN_REASON[r.reason]}: {r.detail}</p>
+            {r.returnFee > 0 && <p className="note">반품 배송비 {won(r.returnFee)}을 빼고 환불합니다.</p>}
+            <button className="primary" onClick={() => refund(r.id)}>환불</button>
+            <form className="inline" onSubmit={(e) => reject(e, r.id)}>
+              <input name="reply" maxLength={500} placeholder="거절 사유" aria-label="거절 사유" required />
+              <button>거절</button>
+            </form>
+          </li>
+        ))}
+      </ul>
+      <Pager {...list} />
+    </section>
   );
 }
 

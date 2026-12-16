@@ -66,6 +66,13 @@ class ProductIntegrationTest {
     }
 
     @Test
+    void zero_price_is_rejected() throws Exception {
+        String seller = signupAndLogin("SELLER");
+        mvc.perform(post("/api/products").header("Authorization", seller).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"x\",\"price\":0,\"stock\":1,\"flashSale\":false}")).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void buyer_and_anonymous_cannot_create() throws Exception {
         String body = "{\"name\":\"x\",\"price\":1000,\"stock\":1,\"flashSale\":false}";
         String buyer = signupAndLogin("BUYER");

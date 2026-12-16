@@ -54,6 +54,15 @@ function OptionRows({ rows, setRows }) {
   );
 }
 
+// 옵션 상품의 재고는 합계라서 어느 옵션이 떨어졌는지 함께 보여준다
+function OptionStock({ product, fail }) {
+  const [rows, setRows] = useState([]);
+  useEffect(() => {
+    api(`/api/products/${product.id}/options`).then(setRows).catch(fail);
+  }, [product]); // 목록을 다시 읽으면 함께 갱신
+  return rows.length > 0 && <div className="note">{rows.map((o) => `${o.name} ${o.stock}`).join(' · ')}</div>;
+}
+
 function Options({ product, token, run, fail, notify, onClose }) {
   const [rows, setRows] = useState(null);
   const load = () => api(`/api/products/${product.id}/options`)
@@ -167,7 +176,7 @@ function ProductRegister({ token, run, notify }) {
       <form className="inline" onSubmit={create}>
         <label>상품명<input name="name" maxLength={200} required /></label>
         <label>카테고리<select name="category" defaultValue="ETC">{categoryOptions}</select></label>
-        <label>가격<input name="price" type="number" min={0} required /></label>
+        <label>가격<input name="price" type="number" min={1} required /></label>
         {!options.length && <label>재고<input name="stock" type="number" min={0} required /></label>}
         <label className="full">상품 사진 (선택, JPG·PNG·WEBP 2MB까지)<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" /></label>
         <label className="full">설명 (선택)<textarea name="description" maxLength={2000} rows={4} /></label>
@@ -235,7 +244,7 @@ function ProductManager({ token, run, fail, notify }) {
                 <textarea form="edit" maxLength={2000} rows={3} placeholder="설명" aria-label="설명" value={editing.description}
                   onChange={(e) => setEditing({ ...editing, description: e.target.value })} />
               </td>
-              <td>{field('price', { type: 'number', min: 0, 'aria-label': '가격' })}</td>
+              <td>{field('price', { type: 'number', min: 1, 'aria-label': '가격' })}</td>
               <td>{field('stock', { type: 'number', min: 0, 'aria-label': '재고' })}</td>
               <td>
                 <select value={editing.status} aria-label="상태" onChange={(e) => setEditing({ ...editing, status: e.target.value })}>
@@ -260,7 +269,7 @@ function ProductManager({ token, run, fail, notify }) {
             <tr key={p.id}>
               <td>{p.name}</td>
               <td className="num">{won(p.price)}</td>
-              <td className="num">{p.stock}</td>
+              <td className="num">{p.stock}<OptionStock product={p} fail={fail} /></td>
               <td>{PRODUCT_STATUS[p.status] ?? p.status}</td>
               <td className="actions" key="view">
                 {removing === p.id ? (

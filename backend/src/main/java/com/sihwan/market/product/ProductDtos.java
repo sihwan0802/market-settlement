@@ -13,7 +13,7 @@ public final class ProductDtos {
 
     public record CreateRequest(
             @NotBlank @Size(max = 200) String name,
-            @Min(0) long price,
+            @Min(1) long price,
             @Min(0) int stock,
             boolean flashSale,
             @Size(max = 2000) String description,
@@ -22,7 +22,7 @@ public final class ProductDtos {
 
     public record UpdateRequest(
             @NotBlank @Size(max = 200) String name,
-            @Min(0) long price,
+            @Min(1) long price,
             @Min(0) int stock,
             @Pattern(regexp = "ON_SALE|SOLD_OUT|HIDDEN") String status,
             @Size(max = 2000) String description,

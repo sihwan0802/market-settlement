@@ -13,6 +13,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -61,6 +62,14 @@ public class OrderController {
         if (!expiry.cancel(id)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "결제대기 주문만 취소할 수 있습니다");
         }
+    }
+
+    @PutMapping("/{id}/shipping")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changeShipping(@AuthenticationPrincipal Jwt jwt, @PathVariable long id,
+                               @Valid @RequestBody OrderDtos.Shipping req) {
+        query.myOrder(Long.parseLong(jwt.getSubject()), id); // 내 주문이 아니면 404
+        service.changeShipping(id, req);
     }
 
     @PostMapping("/{id}/items/{itemId}/receive")

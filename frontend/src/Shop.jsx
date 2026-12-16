@@ -377,17 +377,66 @@ export function ProductDetail({ id, token, role, run, fail, notify, addToCart })
   );
 }
 
-export function Cart({ token, run, notify, cart, setCart }) {
-  const [busy, setBusy] = useState(false);
+/** 저장한 배송지를 고르거나 직접 입력한다. initial이 없으면 가장 최근에 저장한 것을 채운다. */
+function AddressFields({ token, initial }) {
   const [saved, setSaved] = useState([]);
-  const [picked, setPicked] = useState(null);
+  const [picked, setPicked] = useState(initial ?? null);
   useEffect(() => {
-    // 가장 최근에 저장한 배송지를 미리 채운다. 못 불러와도 직접 입력하면 된다
+    // 못 불러와도 직접 입력하면 된다
     api('/api/me/addresses', { token }).then((rows) => {
       setSaved(rows);
-      setPicked(rows[0] ?? null);
+      if (!initial) setPicked(rows[0] ?? null);
     }).catch(() => {});
   }, [token]);
+
+  return (
+    <>
+      {saved.length > 0 && (
+        <div className="stack">
+          <label>
+            저장한 배송지
+            <select value={picked?.id ?? ''} onChange={(e) => setPicked(saved.find((a) => a.id === Number(e.target.value)) ?? null)}>
+              {saved.map((a) => <option key={a.id} value={a.id}>{a.recipient}, {a.address}</option>)}
+              <option value="">직접 입력</option>
+            </select>
+          </label>
+        </div>
+      )}
+      {/* key가 바뀌면 입력칸이 고른 배송지 값으로 다시 만들어진다 */}
+      <div className="stack" key={picked?.id ?? 'new'}>
+        <label>받는 사람<input name="recipient" maxLength={50} defaultValue={picked?.recipient} required /></label>
+        <label>연락처<input name="phone" type="tel" pattern="[0-9\-]{9,20}" placeholder="010-0000-0000" defaultValue={picked?.phone} required /></label>
+        <label>주소<input name="address" maxLength={300} defaultValue={picked?.address} required /></label>
+      </div>
+    </>
+  );
+}
+
+function ShippingDialog({ order, token, busy, onSubmit, onClose }) {
+  const dialog = useRef(null);
+  useEffect(() => { dialog.current.showModal(); }, []);
+  const submit = (e) => {
+    e.preventDefault();
+    onSubmit(Object.fromEntries(new FormData(e.target)));
+  };
+
+  return (
+    <dialog ref={dialog} className="refund-dialog" onClose={onClose} aria-labelledby="shipping-title">
+      <h2 id="shipping-title">배송지 변경</h2>
+      <p className="note">주문번호 {order.id} · 발송 전에만 바꿀 수 있습니다.</p>
+      <form onSubmit={submit}>
+        <AddressFields token={token} initial={{ recipient: order.recipient, phone: order.phone, address: order.address }} />
+        <div className="buttons">
+          <button type="button" onClick={onClose}>닫기</button>
+          <button className="primary" disabled={busy}>변경</button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
+export function Cart({ token, run, notify, cart, setCart }) {
+  const [busy, setBusy] = useState(false);
   const [coupons, setCoupons] = useState([]);
   const [balance, setBalance] = useState(0);
   const [couponId, setCouponId] = useState('');
@@ -488,23 +537,7 @@ export function Cart({ token, run, notify, cart, setCart }) {
             </div>
           ))}
           <h2 className="gap">배송지</h2>
-          {saved.length > 0 && (
-            <div className="stack">
-              <label>
-                저장한 배송지
-                <select value={picked?.id ?? ''} onChange={(e) => setPicked(saved.find((a) => a.id === Number(e.target.value)) ?? null)}>
-                  {saved.map((a) => <option key={a.id} value={a.id}>{a.recipient}, {a.address}</option>)}
-                  <option value="">새로 입력</option>
-                </select>
-              </label>
-            </div>
-          )}
-          {/* key가 바뀌면 입력칸이 고른 배송지 값으로 다시 만들어진다 */}
-          <div className="stack" key={picked?.id ?? 'new'}>
-            <label>받는 사람<input name="recipient" maxLength={50} defaultValue={picked?.recipient} required /></label>
-            <label>연락처<input name="phone" type="tel" pattern="[0-9\-]{9,20}" placeholder="010-0000-0000" defaultValue={picked?.phone} required /></label>
-            <label>주소<input name="address" maxLength={300} defaultValue={picked?.address} required /></label>
-          </div>
+          <AddressFields token={token} />
           <p><label className="check"><input name="save" type="checkbox" /> 이 배송지 저장</label></p>
           <h2 className="gap">할인</h2>
           <div className="stack">
@@ -681,6 +714,14 @@ export function Orders({ token, run, fail, notify }) {
     notify(`${RETURN_TYPE[form.type]}을 신청했습니다.`);
   });
 
+  const [moving, setMoving] = useState(null); // 배송지를 바꾸는 중인 주문
+
+  const changeShipping = (orderId, body) => act(async () => {
+    setMoving(null);
+    await api(`/api/orders/${orderId}/shipping`, { method: 'PUT', token, body });
+    notify('배송지를 변경했습니다.');
+  });
+
   const cancelReturn = (orderId, itemId) => window.confirm('반품·교환 신청을 취소할까요?') && act(async () => {
     await api(`/api/orders/${orderId}/items/${itemId}/return`, { method: 'DELETE', token });
     notify('신청을 취소했습니다.');
@@ -737,7 +778,14 @@ export function Orders({ token, run, fail, notify }) {
               ))}
             </tbody>
           </table>
-          {o.recipient && <p className="note">배송지: {o.recipient}, {o.phone}, {o.address}</p>}
+          {o.recipient && (
+            <p className="note">
+              배송지: {o.recipient}, {o.phone}, {o.address}
+              {(paid(o) || o.status === 'CREATED') && o.items.every((i) => i.deliveryStatus === 'READY') && (
+                <> <button type="button" className="link" onClick={() => setMoving(o)}>배송지 변경</button></>
+              )}
+            </p>
+          )}
           <div className="total">
             {o.items.some((i) => canRefund(o, i)) && <button onClick={() => setClaim({ mode: 'refund', order: o })}>주문취소</button>}
             {o.items.some((i) => canReturn(o, i)) && <button onClick={() => setClaim({ mode: 'return', order: o })}>반품·교환 신청</button>}
@@ -766,6 +814,10 @@ export function Orders({ token, run, fail, notify }) {
           items={claim.order.items.filter((i) => (claim.mode === 'refund' ? canRefund : canReturn)(claim.order, i))}
           onSubmit={(lines, form) => (claim.mode === 'refund' ? refund : requestReturn)(claim.order.id, lines, form)}
           onClose={() => setClaim(null)} />
+      )}
+      {moving && (
+        <ShippingDialog order={moving} token={token} busy={busy}
+          onSubmit={(body) => changeShipping(moving.id, body)} onClose={() => setMoving(null)} />
       )}
       <Pager {...list} />
       {list.rows?.some((o) => o.items.some((i) => i.deliveryStatus === 'SHIPPED')) && (

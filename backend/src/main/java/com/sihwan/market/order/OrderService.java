@@ -95,6 +95,20 @@ public class OrderService {
         });
     }
 
+    /** 발송 처리와 겹치지 않게 주문 행을 잠그고 배송지를 바꾼다. */
+    public void changeShipping(long orderId, OrderDtos.Shipping to) {
+        tx.executeWithoutResult(s -> {
+            orders.lockById(orderId);
+            if (orders.updateShipping(orderId, to) == 0) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "발송을 시작한 주문은 배송지를 바꿀 수 없습니다");
+            }
+            // 결제 전 주문은 판매자가 아직 모른다
+            if (!"CREATED".equals(orders.findById(orderId).orElseThrow().status())) {
+                notifications.toSellersOfOrder(orderId, "배송지가 변경되었습니다 (주문 " + orderId + "번)", "sales");
+            }
+        });
+    }
+
     /** 환불과 겹치지 않게 주문 행을 잠그고 발송 처리한다. */
     public void ship(long memberId, long itemId, String trackingNo) {
         long sellerId = products.findSellerId(memberId)

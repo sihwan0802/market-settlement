@@ -100,6 +100,35 @@ class ShippingTest {
     }
 
     @Test
+    void address_can_be_changed_until_the_order_ships() throws Exception {
+        String seller = login("SELLER");
+        String buyer = login("BUYER");
+        long orderId = order(seller, buyer);
+        long item = itemId(buyer, orderId);
+        String body = "{\"recipient\":\"새 사람\",\"phone\":\"010-1111-2222\",\"address\":\"새 주소\"}";
+
+        change(login("BUYER"), orderId, body).andExpect(status().isNotFound());
+        change(buyer, orderId, "{\"recipient\":\"a\",\"phone\":\"x\",\"address\":\"b\"}").andExpect(status().isBadRequest());
+
+        String paymentId = "order-" + orderId + "-address";
+        when(portOne.get(paymentId)).thenReturn(new PortOnePayment("PAID", new PortOnePayment.Amount(1000), "KRW"));
+        send(buyer, "/api/orders/" + orderId + "/payments", "{\"paymentId\":\"%s\"}".formatted(paymentId))
+                .andExpect(status().isOk());
+        change(buyer, orderId, body).andExpect(status().isNoContent());
+        mvc.perform(get("/api/seller/orders").header("Authorization", seller))
+                .andExpect(jsonPath("$[0].address").value("새 주소"));
+
+        send(seller, "/api/seller/orders/items/" + item + "/ship", "{}").andExpect(status().isNoContent());
+        change(buyer, orderId, body).andExpect(status().isConflict());
+    }
+
+    private ResultActions change(String token, long orderId, String body) throws Exception {
+        return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .put("/api/orders/" + orderId + "/shipping").header("Authorization", token)
+                .contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    @Test
     void unpaid_order_can_be_canceled_once_by_its_owner() throws Exception {
         String seller = login("SELLER");
         String buyer = login("BUYER");

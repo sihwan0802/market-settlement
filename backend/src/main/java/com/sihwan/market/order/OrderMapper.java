@@ -116,6 +116,12 @@ public interface OrderMapper {
             + "WHERE id = #{itemId} AND order_id = #{orderId} AND delivery_status = 'SHIPPED'")
     int receive(@Param("orderId") long orderId, @Param("itemId") long itemId);
 
+    // 한 항목이라도 발송했으면 바꿀 수 없다
+    @Update("UPDATE orders o SET recipient = #{to.recipient}, phone = #{to.phone}, address = #{to.address} "
+            + "WHERE o.id = #{orderId} AND o.status IN ('CREATED', 'PAID', 'PARTIAL_REFUNDED') "
+            + "AND NOT EXISTS (SELECT 1 FROM order_item oi WHERE oi.order_id = o.id AND oi.delivery_status <> 'READY')")
+    int updateShipping(@Param("orderId") long orderId, @Param("to") OrderDtos.Shipping to);
+
     record Unconfirmed(long buyerId, long orderId, long itemId) {}
 
     // 반품·교환을 신청해 둔 상품과 전부 환불한 상품은 빼고

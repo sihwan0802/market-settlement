@@ -52,7 +52,8 @@ label { display: grid; gap: 6px; color: var(--sub); font-size: 0.9rem; }
 label input, label select, label textarea { color: var(--ink); font-size: 1rem; }
 .stack { display: grid; gap: 14px; max-width: 380px; }
 form.inline, .option-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
-form.inline label.full { flex-basis: 100%; }
+form.inline label.full, form.inline div.full { flex-basis: 100%; }
+div.full .option-row { margin-bottom: 10px; }
 form.inline input[type="number"], .option-row input[type="number"] { width: 8rem; }
 
 table { width: 100%; border-collapse: collapse; }

@@ -31,6 +31,29 @@ function ShippingPolicy({ token, run, fail, notify }) {
   );
 }
 
+const newOption = () => ({ key: crypto.randomUUID(), name: '', extraPrice: 0, stock: 0 });
+const toOption = ({ id, name, extraPrice, stock }) => ({ id, name, extraPrice: Number(extraPrice), stock: Number(stock) });
+
+function OptionRows({ rows, setRows }) {
+  const set = (key, patch) => setRows(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  const input = (r, field, props) => (
+    <input required value={r[field]} onChange={(e) => set(r.key, { [field]: e.target.value })} {...props} />
+  );
+  return (
+    <>
+      {rows.map((r) => (
+        <div className="option-row" key={r.key}>
+          <label>옵션명{input(r, 'name', { maxLength: 50, placeholder: '블랙/L' })}</label>
+          <label>추가금{input(r, 'extraPrice', { type: 'number', min: 0 })}</label>
+          <label>재고{input(r, 'stock', { type: 'number', min: 0 })}</label>
+          <button type="button" onClick={() => setRows(rows.filter((x) => x !== r))}>빼기</button>
+        </div>
+      ))}
+      <button type="button" onClick={() => setRows([...rows, newOption()])}>옵션 추가</button>
+    </>
+  );
+}
+
 function Options({ product, token, run, fail, notify, onClose }) {
   const [rows, setRows] = useState(null);
   const load = () => api(`/api/products/${product.id}/options`)
@@ -40,14 +63,10 @@ function Options({ product, token, run, fail, notify, onClose }) {
   }, [product.id]);
   if (!rows) return null;
 
-  const set = (key, patch) => setRows(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  const input = (r, field, props) => (
-    <input required value={r[field]} onChange={(e) => set(r.key, { [field]: e.target.value })} {...props} />
-  );
   const save = (e) => {
     e.preventDefault();
     run(async () => {
-      const options = rows.map(({ id, name, extraPrice, stock }) => ({ id, name, extraPrice: Number(extraPrice), stock: Number(stock) }));
+      const options = rows.map(toOption);
       await api(`/api/products/${product.id}/options`, { method: 'PUT', token, body: { options } });
       await load();
       notify('옵션을 저장했습니다.');
@@ -58,16 +77,8 @@ function Options({ product, token, run, fail, notify, onClose }) {
     <form onSubmit={save}>
       <h3>{product.name} 옵션</h3>
       <p className="note">옵션이 있으면 재고는 옵션별로 관리합니다. 추가금은 상품 가격에 더해집니다.</p>
-      {rows.map((r) => (
-        <div className="option-row" key={r.key}>
-          <label>옵션명{input(r, 'name', { maxLength: 50, placeholder: '블랙/L' })}</label>
-          <label>추가금{input(r, 'extraPrice', { type: 'number', min: 0 })}</label>
-          <label>재고{input(r, 'stock', { type: 'number', min: 0 })}</label>
-          <button type="button" onClick={() => setRows(rows.filter((x) => x !== r))}>빼기</button>
-        </div>
-      ))}
+      <OptionRows rows={rows} setRows={setRows} />
       <p className="actions">
-        <button type="button" onClick={() => setRows([...rows, { key: crypto.randomUUID(), name: '', extraPrice: 0, stock: 0 }])}>옵션 추가</button>
         <button className="primary">옵션 저장</button>
         <button type="button" onClick={onClose}>닫기</button>
       </p>
@@ -93,7 +104,7 @@ export function SellerProducts(props) {
   };
 
   if (!application) return null;
-  if (application.status === 'APPROVED') return <ProductManager {...props} />;
+  if (application.status === 'APPROVED') return props.register ? <ProductRegister {...props} /> : <ProductManager {...props} />;
   return (
     <section>
       <h2>입점 신청</h2>
@@ -112,42 +123,75 @@ export function SellerProducts(props) {
   );
 }
 
-function ProductManager({ token, run, fail, notify }) {
-  const [category, setCategory] = useState('');
-  const list = usePage('/api/seller/products' + (category ? `?category=${category}` : ''), { token, fail });
-  const [editing, setEditing] = useState(null);
-  const [removing, setRemoving] = useState(null);
+// 고른 파일이 있으면 먼저 올리고 그 주소를 쓴다
+async function upload(file, token) {
+  if (!file?.size) return undefined;
+  if (file.size > 2 * 1024 * 1024) throw new Error('사진은 2MB까지 올릴 수 있습니다');
+  const body = new FormData();
+  body.append('file', file);
+  return (await api('/api/seller/images', { method: 'POST', token, body })).url;
+}
 
-  // 고른 파일이 있으면 먼저 올리고 그 주소를 쓴다
-  const upload = async (file) => {
-    if (!file?.size) return undefined;
-    if (file.size > 2 * 1024 * 1024) throw new Error('사진은 2MB까지 올릴 수 있습니다');
-    const body = new FormData();
-    body.append('file', file);
-    return (await api('/api/seller/images', { method: 'POST', token, body })).url;
-  };
+const categoryOptions = Object.entries(CATEGORY).map(([value, label]) => <option key={value} value={value}>{label}</option>);
+
+function ProductRegister({ token, run, notify }) {
+  const [options, setOptions] = useState([]); // 비어 있으면 옵션 없는 상품
 
   const create = (e) => {
     e.preventDefault();
     const form = e.target;
     const { photo, ...f } = Object.fromEntries(new FormData(form));
     run(async () => {
-      const imageUrl = await upload(photo);
-      await api('/api/products', {
-        method: 'POST', token, body: { ...f, imageUrl, price: Number(f.price), stock: Number(f.stock), flashSale: false },
+      const rows = options.map(toOption);
+      // 등록한 뒤 옵션 저장에서 걸리지 않게 겹치는 이름은 먼저 막는다
+      if (new Set(rows.map((o) => o.name.trim())).size < rows.length) throw new Error('옵션 이름이 겹칩니다');
+      const imageUrl = await upload(photo, token);
+      const stock = rows.length ? rows.reduce((sum, o) => sum + o.stock, 0) : Number(f.stock);
+      const { id } = await api('/api/products', {
+        method: 'POST', token, body: { ...f, imageUrl, price: Number(f.price), stock, flashSale: false },
       });
       form.reset();
-      list.setPage(0);
-      list.reload();
+      setOptions([]);
+      if (rows.length) {
+        await api(`/api/products/${id}/options`, { method: 'PUT', token, body: { options: rows } }).catch((err) => {
+          throw new Error(`상품은 등록됐지만 옵션을 저장하지 못했습니다. 상품관리에서 다시 넣어 주세요. (${err.message})`);
+        });
+      }
       notify('상품을 등록했습니다.');
     });
   };
+
+  return (
+    <section>
+      <h2>상품 등록</h2>
+      <form className="inline" onSubmit={create}>
+        <label>상품명<input name="name" maxLength={200} required /></label>
+        <label>카테고리<select name="category" defaultValue="ETC">{categoryOptions}</select></label>
+        <label>가격<input name="price" type="number" min={0} required /></label>
+        {!options.length && <label>재고<input name="stock" type="number" min={0} required /></label>}
+        <label className="full">상품 사진 (선택, JPG·PNG·WEBP 2MB까지)<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" /></label>
+        <label className="full">설명 (선택)<textarea name="description" maxLength={2000} rows={4} /></label>
+        <div className="full">
+          <p className="note">사이즈·색상처럼 골라야 하는 상품이면 옵션을 추가하세요. 재고는 옵션별로 적습니다.</p>
+          <OptionRows rows={options} setRows={setOptions} />
+        </div>
+        <button className="primary">등록</button>
+      </form>
+    </section>
+  );
+}
+
+function ProductManager({ token, run, fail, notify }) {
+  const [category, setCategory] = useState('');
+  const list = usePage('/api/seller/products' + (category ? `?category=${category}` : ''), { token, fail });
+  const [editing, setEditing] = useState(null);
+  const [removing, setRemoving] = useState(null);
 
   const save = (e) => {
     e.preventDefault();
     run(async () => {
       const { id, name, price, stock, status, description, category, photo } = editing;
-      const imageUrl = (await upload(photo)) ?? editing.imageUrl;
+      const imageUrl = (await upload(photo, token)) ?? editing.imageUrl;
       await api(`/api/products/${id}`, {
         method: 'PUT', token, body: { name, price: Number(price), stock: Number(stock), status, description, imageUrl, category },
       });
@@ -164,8 +208,6 @@ function ProductManager({ token, run, fail, notify }) {
     notify('상품을 삭제했습니다.');
   });
 
-  const categoryOptions = Object.entries(CATEGORY).map(([value, label]) => <option key={value} value={value}>{label}</option>);
-
   // 표 안에는 form을 둘 수 없어서 입력에 form="edit"로 연결한다
   const field = (key, props) => (
     <input form="edit" required value={editing[key]} onChange={(e) => setEditing({ ...editing, [key]: e.target.value })} {...props} />
@@ -174,18 +216,6 @@ function ProductManager({ token, run, fail, notify }) {
   return (
     <>
       <ShippingPolicy token={token} run={run} fail={fail} notify={notify} />
-      <section>
-        <h2>상품 등록</h2>
-        <form className="inline" onSubmit={create}>
-          <label>상품명<input name="name" maxLength={200} required /></label>
-          <label>카테고리<select name="category" defaultValue="ETC">{categoryOptions}</select></label>
-          <label>가격<input name="price" type="number" min={0} required /></label>
-          <label>재고<input name="stock" type="number" min={0} required /></label>
-          <label className="full">상품 사진 (선택, JPG·PNG·WEBP 2MB까지)<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" /></label>
-          <label className="full">설명 (선택)<textarea name="description" maxLength={2000} rows={4} /></label>
-          <button className="primary">등록</button>
-        </form>
-      </section>
       <section>
         <h2>내 상품</h2>
         <label className="inline">카테고리

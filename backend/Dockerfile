@@ -2,7 +2,9 @@ FROM eclipse-temurin:21-jdk-alpine AS build
 WORKDIR /app
 COPY gradlew settings.gradle build.gradle ./
 COPY gradle gradle
-RUN ./gradlew --no-daemon dependencies > /dev/null 2>&1 || true
+# 빈 클래스로 먼저 빌드해 jar까지 모두 받아 둔다 (dependencies 태스크는 jar를 받지 않는다)
+RUN mkdir -p src/main/java && echo 'class Warmup { public static void main(String[] a) {} }' > src/main/java/Warmup.java \
+  && ./gradlew --no-daemon bootJar && rm -rf src build
 COPY src src
 RUN ./gradlew --no-daemon bootJar -x test
 # 의존성 층과 코드 층을 나눠서, 코드만 바뀌면 의존성 층은 캐시를 재사용한다

@@ -10,6 +10,8 @@ import com.sihwan.market.order.ShippingMapper;
 import com.sihwan.market.payment.Payment;
 import com.sihwan.market.payment.PaymentMapper;
 import com.sihwan.market.payment.PortOneClient;
+import com.sihwan.market.payment.PortOnePayment;
+import com.sihwan.market.payment.ReconciliationMapper;
 import com.sihwan.market.product.ProductMapper;
 import com.sihwan.market.product.StockReservation;
 import com.sihwan.market.refund.RefundDtos.PreviewResponse;
@@ -47,13 +49,16 @@ public class RefundService {
 
     private final CouponMapper coupons;
 
+    private final ReconciliationMapper reconciliation;
+
     private record Accepted(long id, long amount) {}
 
     public RefundService(OrderMapper orders, PaymentMapper payments, RefundMapper refunds,
                          PortOneClient portOne, TransactionTemplate tx, StockReservation reservation,
                          ShippingMapper shipping, ReturnMapper returns,
                          PointMapper points, NotificationMapper notifications,
-                         ProductMapper products, CouponMapper coupons) {
+                         ProductMapper products, CouponMapper coupons, ReconciliationMapper reconciliation) {
+        this.reconciliation = reconciliation;
         this.coupons = coupons;
         this.products = products;
         this.notifications = notifications;
@@ -230,8 +235,62 @@ public class RefundService {
         return completesItem && shipping.findSiblingsNotRefunded(itemId).isEmpty() ? fee : 0;
     }
 
+    /**
+     * PortOne 콘솔에서 전액 취소한 결제를 DB에 반영한다. 다시 취소하지 않고, 남은 항목마다 완료된 환불을 만든다.
+     * 발송 전 항목만 재고를 되돌린다. 일부 취소는 금액만으로 어느 상품인지 알 수 없어 반영하지 않는다.
+     */
+    public void reflectConsoleCancel(long mismatchId, long adminId) {
+        long orderId = reconciliation.findOpenCancelledOrder(mismatchId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "열린 취소 금액 불일치가 아닙니다"));
+        Payment payment = payments.findPaidByOrderId(orderId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "이미 취소 처리된 결제입니다"));
+        PortOnePayment pg = portOne.get(payment.portonePaymentId());
+        if (pg.amount().cancelled() != payment.amount()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "전액 취소된 결제만 반영할 수 있습니다. 일부 취소는 확인 완료로 닫아 주세요");
+        }
+        record Made(long refundId, OrderItem item, boolean restock) {}
+        List<Made> made = tx.execute(s -> {
+            orders.lockById(orderId);
+            var sum = reconciliation.findRefunded(payment.id());
+            if (sum.busy()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "처리 중인 환불이 있습니다. 잠시 후 다시 시도해 주세요");
+            }
+            List<Made> list = new java.util.ArrayList<>();
+            long total = 0;
+            for (OrderItem item : orders.findItemsOf(orderId)) {
+                int done = refunds.refundedQuantity(item.id());
+                int n = item.quantity() - done;
+                if (n <= 0) {
+                    continue;
+                }
+                Long outbound = shipping.findSiblingsNotRefunded(item.id()).stream().allMatch(o -> o < item.id())
+                        ? shipping.findFeeOfItem(item.id()) : null;
+                long fee = outbound == null ? 0 : outbound;
+                long discount = share(item.couponShare(), done, n, item.quantity()) + share(item.pointShare(), done, n, item.quantity());
+                long amount = share(item.amount() - item.couponShare() - item.pointShare(), done, n, item.quantity()) + fee;
+                total += amount;
+                long id = refunds.insertRequested(payment.id(), item.id(), amount, fee, discount, "PG 콘솔 취소 반영", false, n);
+                list.add(new Made(id, item, "READY".equals(item.deliveryStatus())));
+            }
+            long gap = payment.amount() - sum.refunded() - total; // 앞선 환불에서 반품 배송비를 덜 돌려준 몫
+            if (list.isEmpty() || gap != 0 && !refunds.addAmount(list.get(list.size() - 1).refundId(), gap)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "취소 금액을 항목에 나눌 수 없어 반영할 수 없습니다");
+            }
+            return list;
+        });
+        for (Made m : made) {
+            complete(m.refundId(), orderId, payment.id(), m.item(), m.restock());
+        }
+        reconciliation.resolve(mismatchId, adminId, "PG 콘솔 취소를 DB에 반영");
+    }
+
     /** 취소가 확인된 환불을 반영한다. 이미 처리된 환불이면 아무것도 하지 않고 null (재고가 두 번 늘지 않게). */
     String complete(long refundId, long orderId, long paymentId, OrderItem item) {
+        return complete(refundId, orderId, paymentId, item, true);
+    }
+
+    /** restock이 false면 재고를 되돌리지 않는다 (이미 발송한 상품). */
+    private String complete(long refundId, long orderId, long paymentId, OrderItem item, boolean restock) {
         return tx.execute(s -> {
             orders.lockById(orderId);
             if (refunds.markCompleted(refundId) == 0) {
@@ -239,7 +298,7 @@ public class RefundService {
             }
             RefundMapper.Line line = refunds.findLine(refundId);
             boolean bySeller = line.bySeller();
-            if (!bySeller && !returns.isReturningDefect(item.id())) {
+            if (restock && !bySeller && !returns.isReturningDefect(item.id())) {
                 if (item.optionId() == null) {
                     orders.increaseStock(item.productId(), line.quantity());
                 } else {

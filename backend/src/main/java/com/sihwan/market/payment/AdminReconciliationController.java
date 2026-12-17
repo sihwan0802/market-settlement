@@ -1,5 +1,6 @@
 package com.sihwan.market.payment;
 
+import com.sihwan.market.refund.RefundService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -24,8 +25,10 @@ public class AdminReconciliationController {
 
     private final ReconciliationService service;
     private final ReconciliationMapper mapper;
+    private final RefundService refunds;
 
-    public AdminReconciliationController(ReconciliationService service, ReconciliationMapper mapper) {
+    public AdminReconciliationController(ReconciliationService service, ReconciliationMapper mapper, RefundService refunds) {
+        this.refunds = refunds;
         this.service = service;
         this.mapper = mapper;
     }
@@ -46,5 +49,11 @@ public class AdminReconciliationController {
         if (mapper.resolve(id, Long.parseLong(jwt.getSubject()), req.memo().strip()) == 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 닫힌 불일치입니다");
         }
+    }
+
+    @PostMapping("/{id}/reflect")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void reflect(@AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
+        refunds.reflectConsoleCancel(id, Long.parseLong(jwt.getSubject()));
     }
 }

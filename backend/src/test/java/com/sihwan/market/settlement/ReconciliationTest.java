@@ -114,6 +114,41 @@ class ReconciliationTest {
         jdbc.update("DELETE FROM settlement WHERE id = ?", settlement);
     }
 
+    @Test
+    void full_console_cancel_is_reflected_but_partial_is_not() throws Exception {
+        doThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY)).when(portOne).get(anyString());
+        String seller = login("SELLER");
+        String buyer = login("BUYER");
+        String admin = login("ADMIN");
+        long product = send(post("/api/products"), seller, "{\"name\":\"p\",\"price\":1000,\"stock\":5,\"flashSale\":false}", 201)
+                .get("id").asLong();
+        long orderId = send(post("/api/orders"), buyer, "{\"items\":[{\"productId\":%d,\"quantity\":2}]}".formatted(product), 201)
+                .get("id").asLong();
+        String paymentId = "order-" + orderId + "-reflect";
+        doReturn(new PortOnePayment("PAID", new PortOnePayment.Amount(2000, 0), "KRW")).when(portOne).get(paymentId);
+        send(post("/api/orders/" + orderId + "/payments"), buyer, "{\"paymentId\":\"%s\"}".formatted(paymentId), 200);
+
+        doReturn(new PortOnePayment("PARTIAL_CANCELLED", new PortOnePayment.Amount(2000, 500), "KRW")).when(portOne).get(paymentId);
+        run(admin);
+        long mismatch = jdbc.queryForObject("SELECT m.id FROM pg_mismatch m JOIN payment p ON p.id = m.payment_id "
+                + "WHERE p.order_id = ? AND m.resolved_at IS NULL", Long.class, orderId);
+        String reflect = "/api/admin/reconciliation/" + mismatch + "/reflect";
+        send(post(reflect), buyer, "", 403);
+        send(post(reflect), admin, "", 409); // 일부 취소는 반영하지 않는다
+
+        doReturn(new PortOnePayment("CANCELLED", new PortOnePayment.Amount(2000, 2000), "KRW")).when(portOne).get(paymentId);
+        run(admin);
+        assertEquals(3, jdbc.queryForObject("SELECT stock FROM inventory WHERE product_id = ?", Integer.class, product));
+        send(post(reflect), admin, "", 204);
+        assertEquals("REFUNDED", jdbc.queryForObject("SELECT status FROM orders WHERE id = ?", String.class, orderId));
+        assertEquals("CANCELED", jdbc.queryForObject("SELECT status FROM payment WHERE order_id = ?", String.class, orderId));
+        assertEquals(5, jdbc.queryForObject("SELECT stock FROM inventory WHERE product_id = ?", Integer.class, product)); // 발송 전이라 되돌린다
+        assertEquals(2000, jdbc.queryForObject("SELECT sum(r.amount) FROM refund r JOIN payment p ON p.id = r.payment_id "
+                + "WHERE p.order_id = ? AND r.status = 'COMPLETED'", Long.class, orderId));
+        assertEquals(0, open(orderId));
+        send(post(reflect), admin, "", 404);
+    }
+
     private void pg(String paymentId, String state, long cancelled) {
         doReturn(new PortOnePayment(state, new PortOnePayment.Amount(1000, cancelled), "KRW")).when(portOne).get(paymentId);
     }

@@ -91,6 +91,13 @@ class ReviewQuestionTest {
         expect(delete(url), buyer, "", 204);
         mvc.perform(get("/api/products/" + product + "/reviews")).andExpect(jsonPath("$.count").value(0));
 
+        // 전부 환불한 상품은 리뷰를 쓸 수 없다
+        long payment = jdbc.queryForObject("INSERT INTO payment (order_id, portone_payment_id, idempotency_key, amount, status) "
+                + "VALUES (?, ?, ?, 1000, 'PAID') RETURNING id", Long.class, order, "p-" + order, "k-" + order);
+        jdbc.update("INSERT INTO refund (payment_id, order_item_id, amount, quantity, status) VALUES (?, ?, 1000, 1, 'COMPLETED')", payment, item);
+        expect(post(url), buyer, review, 409);
+        jdbc.update("DELETE FROM refund WHERE order_item_id = ?", item);
+
         // 사진은 5장까지, 진짜 이미지만. 하나라도 틀리면 리뷰도 남지 않는다
         byte[] png = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 1};
         writeWithPhotos(url, buyer, 400, png, png, png, png, png, png);

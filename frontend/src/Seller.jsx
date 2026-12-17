@@ -513,7 +513,7 @@ export function Settlements({ token, fail }) {
           </tr>
         )}
       </Table>
-      <p className="note">전날 매출은 매일 01:00에 정산됩니다.</p>
+      <p className="note">구매자가 수령확인한 상품(발송 7일 뒤 자동 확인)이 매일 01:00에 정산됩니다. 발송 전 취소는 정산에 나타나지 않습니다.</p>
     </section>
   );
 }

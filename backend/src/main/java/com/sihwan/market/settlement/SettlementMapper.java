@@ -12,18 +12,30 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 public interface SettlementMapper {
 
+    // XML 스크립트 쿼리에서도 쓰므로 < 를 쓰지 않는다
+    // 이 시각 이후에 결제한 주문은 수령확인일에 정산하고, 그 전 주문은 결제일에 정산한다 (확정된 과거 정산과 겹치지 않게)
+    String CUTOVER = "TIMESTAMPTZ '2026-12-18 00:00+09'";
+    // 상품이 정산에 잡히는 시각. 수령확인 전이면 null이라 아직 잡히지 않는다
+    String SALE_AT = "(CASE WHEN p.paid_at >= " + CUTOVER + " THEN oi.delivered_at ELSE p.paid_at END)";
+    // 배송비는 같은 판매자 상품 중 가장 먼저 수령확인된 때
+    String SHIP_AT = "(CASE WHEN p.paid_at >= " + CUTOVER + " THEN (SELECT min(x.delivered_at) FROM order_item x "
+            + "WHERE x.order_id = os.order_id AND x.seller_id = os.seller_id) ELSE p.paid_at END)";
+    // 환불은 정산에 잡힌 적 있는 상품일 때만 뺀다. 수령확인 전에 환불한 상품은 매출로 잡힌 적이 없다. pr은 환불한 결제
+    String REFUND_SETTLED = "((pr.paid_at >= " + CUTOVER + ") IS NOT TRUE OR oi.delivered_at IS NOT NULL)";
+
     // 하루치 판매와 환불을 판매자 구분 없이 한 번에 가져온다
     @Select("SELECT oi.seller_id, oi.id, oi.amount, 0 AS shipping, 'SALE' AS type "
             + "FROM order_item oi JOIN payment p ON p.order_id = oi.order_id "
-            + "WHERE p.status IN ('PAID', 'CANCELED') AND p.paid_at >= #{from} AND p.paid_at < #{to} "
+            + "WHERE p.status IN ('PAID', 'CANCELED') AND " + SALE_AT + " >= #{from} AND " + SALE_AT + " < #{to} "
             + "UNION ALL SELECT os.seller_id, os.id, os.fee, os.fee, 'SHIPPING' "
             + "FROM order_shipping os JOIN payment p ON p.order_id = os.order_id "
-            + "WHERE p.status IN ('PAID', 'CANCELED') AND p.paid_at >= #{from} AND p.paid_at < #{to} "
+            + "WHERE p.status IN ('PAID', 'CANCELED') AND " + SHIP_AT + " >= #{from} AND " + SHIP_AT + " < #{to} "
             + "ORDER BY type, id")
     List<SellerLine> findSales(@Param("from") OffsetDateTime from, @Param("to") OffsetDateTime to);
 
     @Select("SELECT oi.seller_id, r.id, r.amount + r.discount, r.shipping_fee, 'REFUND' AS type FROM refund r JOIN order_item oi ON oi.id = r.order_item_id "
-            + "WHERE r.status = 'COMPLETED' AND r.refunded_at >= #{from} AND r.refunded_at < #{to} ORDER BY r.id")
+            + "JOIN payment pr ON pr.id = r.payment_id "
+            + "WHERE r.status = 'COMPLETED' AND " + REFUND_SETTLED + " AND r.refunded_at >= #{from} AND r.refunded_at < #{to} ORDER BY r.id")
     List<SellerLine> findRefunds(@Param("from") OffsetDateTime from, @Param("to") OffsetDateTime to);
 
     @Select("SELECT s.id, s.settle_date, s.gross_sales, s.refund_amount, s.fee_rate, s.fee_amount, s.net_amount, s.status, "
@@ -82,23 +94,25 @@ public interface SettlementMapper {
     void insertItems(@Param("settlementId") long settlementId, @Param("lines") List<SettlementLine> lines);
 
     // 날짜(KST) 범위 조건. from, to는 포함이고 비우면 거르지 않는다. 합계를 만들기 전에 범위 밖 원천을 걸러 훑는 양을 줄인다
-    String PAID_IN = "<if test='from != null'>AND p.paid_at &gt;= #{from}::date::timestamp AT TIME ZONE 'Asia/Seoul' </if>"
-            + "<if test='to != null'>AND p.paid_at &lt; (#{to}::date + 1)::timestamp AT TIME ZONE 'Asia/Seoul' </if>";
+    String SALE_IN = "<if test='from != null'>AND " + SALE_AT + " &gt;= #{from}::date::timestamp AT TIME ZONE 'Asia/Seoul' </if>"
+            + "<if test='to != null'>AND " + SALE_AT + " &lt; (#{to}::date + 1)::timestamp AT TIME ZONE 'Asia/Seoul' </if>";
+    String SHIP_IN = "<if test='from != null'>AND " + SHIP_AT + " &gt;= #{from}::date::timestamp AT TIME ZONE 'Asia/Seoul' </if>"
+            + "<if test='to != null'>AND " + SHIP_AT + " &lt; (#{to}::date + 1)::timestamp AT TIME ZONE 'Asia/Seoul' </if>";
     String REFUNDED_IN = "<if test='from != null'>AND r.refunded_at &gt;= #{from}::date::timestamp AT TIME ZONE 'Asia/Seoul' </if>"
             + "<if test='to != null'>AND r.refunded_at &lt; (#{to}::date + 1)::timestamp AT TIME ZONE 'Asia/Seoul' </if>";
 
     // 저장된 정산을 원천(주문 항목, 환불)에서 다시 계산한 값과 대조해 어긋난 정산 id를 돌려준다.
     // 정산마다 원천을 다시 훑지 않고 (판매자, 날짜)별 합계를 한 번만 만들어 붙인다. 범위를 주면 그 날짜의 정산만 본다
-    @Select("<script>WITH sales AS (SELECT oi.seller_id, (p.paid_at AT TIME ZONE 'Asia/Seoul')::date AS d, SUM(oi.amount) AS amt "
+    @Select("<script>WITH sales AS (SELECT oi.seller_id, (" + SALE_AT + " AT TIME ZONE 'Asia/Seoul')::date AS d, SUM(oi.amount) AS amt "
             + "  FROM order_item oi JOIN payment p ON p.order_id = oi.order_id "
-            + "  WHERE p.status IN ('PAID', 'CANCELED') " + PAID_IN + "GROUP BY 1, 2), "
-            + "shipping AS (SELECT os.seller_id, (p.paid_at AT TIME ZONE 'Asia/Seoul')::date AS d, SUM(os.fee) AS amt "
+            + "  WHERE p.status IN ('PAID', 'CANCELED') AND " + SALE_AT + " IS NOT NULL " + SALE_IN + "GROUP BY 1, 2), "
+            + "shipping AS (SELECT os.seller_id, (" + SHIP_AT + " AT TIME ZONE 'Asia/Seoul')::date AS d, SUM(os.fee) AS amt "
             + "  FROM order_shipping os JOIN payment p ON p.order_id = os.order_id "
-            + "  WHERE p.status IN ('PAID', 'CANCELED') " + PAID_IN + "GROUP BY 1, 2), "
+            + "  WHERE p.status IN ('PAID', 'CANCELED') AND " + SHIP_AT + " IS NOT NULL " + SHIP_IN + "GROUP BY 1, 2), "
             + "refunds AS (SELECT oi.seller_id, (r.refunded_at AT TIME ZONE 'Asia/Seoul')::date AS d, SUM(r.amount + r.discount) AS amt, "
             + "  SUM(r.shipping_fee) AS ship "
-            + "  FROM refund r JOIN order_item oi ON oi.id = r.order_item_id "
-            + "  WHERE r.status = 'COMPLETED' " + REFUNDED_IN + "GROUP BY 1, 2), "
+            + "  FROM refund r JOIN order_item oi ON oi.id = r.order_item_id JOIN payment pr ON pr.id = r.payment_id "
+            + "  WHERE r.status = 'COMPLETED' AND " + REFUND_SETTLED + " " + REFUNDED_IN + "GROUP BY 1, 2), "
             + "items AS (SELECT si.settlement_id, SUM(si.amount) AS amt FROM settlement_item si "
             + "  JOIN settlement st ON st.id = si.settlement_id "
             + "  <where><if test='from != null'>st.settle_date &gt;= #{from}</if>"
@@ -123,13 +137,17 @@ public interface SettlementMapper {
 
     // 날짜는 KST 기준. 정산 행이 통째로 빠진 경우를 찾는다
     @Select("SELECT a.seller_id, a.d AS date FROM ("
-            + " SELECT oi.seller_id, (p.paid_at AT TIME ZONE 'Asia/Seoul')::date AS d "
+            + " SELECT oi.seller_id, (" + SALE_AT + " AT TIME ZONE 'Asia/Seoul')::date AS d "
             + " FROM order_item oi JOIN payment p ON p.order_id = oi.order_id "
-            + " WHERE p.status IN ('PAID', 'CANCELED') AND p.paid_at >= #{from} AND p.paid_at < #{to} "
+            + " WHERE p.status IN ('PAID', 'CANCELED') AND " + SALE_AT + " >= #{from} AND " + SALE_AT + " < #{to} "
+            + " UNION "
+            + " SELECT os.seller_id, (" + SHIP_AT + " AT TIME ZONE 'Asia/Seoul')::date "
+            + " FROM order_shipping os JOIN payment p ON p.order_id = os.order_id "
+            + " WHERE p.status IN ('PAID', 'CANCELED') AND " + SHIP_AT + " >= #{from} AND " + SHIP_AT + " < #{to} "
             + " UNION "
             + " SELECT oi.seller_id, (r.refunded_at AT TIME ZONE 'Asia/Seoul')::date "
-            + " FROM refund r JOIN order_item oi ON oi.id = r.order_item_id "
-            + " WHERE r.status = 'COMPLETED' AND r.refunded_at >= #{from} AND r.refunded_at < #{to}"
+            + " FROM refund r JOIN order_item oi ON oi.id = r.order_item_id JOIN payment pr ON pr.id = r.payment_id "
+            + " WHERE r.status = 'COMPLETED' AND " + REFUND_SETTLED + " AND r.refunded_at >= #{from} AND r.refunded_at < #{to}"
             + ") a WHERE NOT EXISTS (SELECT 1 FROM settlement s WHERE s.seller_id = a.seller_id AND s.settle_date = a.d) "
             + "ORDER BY a.d, a.seller_id")
     List<MissingSettlement> findMissing(@Param("from") OffsetDateTime from, @Param("to") OffsetDateTime to);

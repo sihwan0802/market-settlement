@@ -63,6 +63,15 @@ function OptionStock({ product, fail }) {
   return rows.length > 0 && <div className="note">{rows.map((o) => `${o.name} ${o.stock}`).join(' · ')}</div>;
 }
 
+// 옵션 상품의 재고는 옵션 합계라서 여기서는 고치지 않는다
+function StockCell({ product, fail, children }) {
+  const [hasOptions, setHasOptions] = useState(false);
+  useEffect(() => {
+    api(`/api/products/${product.id}/options`).then((rows) => setHasOptions(rows.length > 0)).catch(fail);
+  }, [product.id]);
+  return hasOptions ? <span className="note">옵션별로 아래에서 고치세요 (합계 {product.stock})</span> : children;
+}
+
 function Options({ product, token, run, fail, notify, onClose }) {
   const [rows, setRows] = useState(null);
   const load = () => api(`/api/products/${product.id}/options`)
@@ -145,6 +154,7 @@ const categoryOptions = Object.entries(CATEGORY).map(([value, label]) => <option
 
 function ProductRegister({ token, run, notify }) {
   const [options, setOptions] = useState([]); // 비어 있으면 옵션 없는 상품
+  const [flashSale, setFlashSale] = useState(false);
 
   const create = (e) => {
     e.preventDefault();
@@ -157,10 +167,11 @@ function ProductRegister({ token, run, notify }) {
       const imageUrl = await upload(photo, token);
       const stock = rows.length ? rows.reduce((sum, o) => sum + o.stock, 0) : Number(f.stock);
       const { id } = await api('/api/products', {
-        method: 'POST', token, body: { ...f, imageUrl, price: Number(f.price), stock, flashSale: false },
+        method: 'POST', token, body: { ...f, imageUrl, price: Number(f.price), stock, flashSale },
       });
       form.reset();
       setOptions([]);
+      setFlashSale(false);
       if (rows.length) {
         await api(`/api/products/${id}/options`, { method: 'PUT', token, body: { options: rows } }).catch((err) => {
           throw new Error(`상품은 등록됐지만 옵션을 저장하지 못했습니다. 상품관리에서 다시 넣어 주세요. (${err.message})`);
@@ -177,13 +188,14 @@ function ProductRegister({ token, run, notify }) {
         <label>상품명<input name="name" maxLength={200} required /></label>
         <label>카테고리<select name="category" defaultValue="ETC">{categoryOptions}</select></label>
         <label>가격<input name="price" type="number" min={1} required /></label>
+        <label className="full"><input type="checkbox" checked={flashSale} onChange={(e) => { setFlashSale(e.target.checked); setOptions([]); }} /> 선착순 상품 (재고를 서버가 선점해 초과 판매를 막습니다. 옵션은 둘 수 없습니다)</label>
         {!options.length && <label>재고<input name="stock" type="number" min={0} required /></label>}
         <label className="full">상품 사진 (선택, JPG·PNG·WEBP 2MB까지)<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" /></label>
         <label className="full">설명 (선택)<textarea name="description" maxLength={2000} rows={4} /></label>
-        <div className="full">
+        {!flashSale && <div className="full">
           <p className="note">사이즈·색상처럼 골라야 하는 상품이면 옵션을 추가하세요. 재고는 옵션별로 적습니다.</p>
           <OptionRows rows={options} setRows={setOptions} />
-        </div>
+        </div>}
         <button className="primary">등록</button>
       </form>
     </section>
@@ -245,7 +257,7 @@ function ProductManager({ token, run, fail, notify }) {
                   onChange={(e) => setEditing({ ...editing, description: e.target.value })} />
               </td>
               <td>{field('price', { type: 'number', min: 1, 'aria-label': '가격' })}</td>
-              <td>{field('stock', { type: 'number', min: 0, 'aria-label': '재고' })}</td>
+              <td><StockCell product={p} fail={fail}>{field('stock', { type: 'number', min: 0, 'aria-label': '재고' })}</StockCell></td>
               <td>
                 <select value={editing.status} aria-label="상태" onChange={(e) => setEditing({ ...editing, status: e.target.value })}>
                   {Object.entries(PRODUCT_STATUS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -267,7 +279,7 @@ function ProductManager({ token, run, fail, notify }) {
             </Fragment>
           ) : (
             <tr key={p.id}>
-              <td>{p.name}</td>
+              <td>{p.name}{p.flashSale && <div className="note">선착순</div>}</td>
               <td className="num">{won(p.price)}</td>
               <td className="num">{p.stock}<OptionStock product={p} fail={fail} /></td>
               <td>{PRODUCT_STATUS[p.status] ?? p.status}</td>

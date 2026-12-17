@@ -28,6 +28,7 @@ class SettlementServiceTest {
     @Autowired SettlementService service;
     @Autowired JdbcTemplate jdbc;
     @Autowired StringRedisTemplate redis;
+    @Autowired SettlementMapper mapper;
 
     private long seller(String feeRate) {
         long member = jdbc.queryForObject("INSERT INTO member (email, password_hash, name, role) "
@@ -104,6 +105,29 @@ class SettlementServiceTest {
         assertEquals(20000L, sb2.get("refund_amount"));
         assertEquals(-1000L, sb2.get("fee_amount"));                 // floor(-20000 * 0.05)
         assertEquals(-19000L, sb2.get("net_amount"));
+    }
+
+    @Test
+    void orders_after_the_cutover_settle_on_the_day_they_are_received() {
+        long a = seller("0.1000");
+        long pa = product(a);
+        var from = java.time.OffsetDateTime.parse("2030-03-10T00:00:00+09:00");
+        var to = from.plusDays(10);
+        long[] received = paidItem(a, pa, 10000, "2030-03-10 10:00:00+09");
+        long[] shipped = paidItem(a, pa, 7000, "2030-03-10 11:00:00+09");
+        long[] canceled = paidItem(a, pa, 5000, "2030-03-10 12:00:00+09");
+        jdbc.update("UPDATE order_item SET delivery_status = 'DELIVERED', delivered_at = '2030-03-14 09:00+09' WHERE id = ?", received[0]);
+        jdbc.update("UPDATE order_item SET delivery_status = 'SHIPPED' WHERE id = ?", shipped[0]);
+        refund(canceled, 5000, "2030-03-11 09:00:00+09");   // 발송 전 취소: 정산에 나타나지 않는다
+
+        var sales = mapper.findSales(from, to).stream().filter(l -> l.sellerId() == a).toList();
+        assertEquals(List.of(received[0]), sales.stream().map(SellerLine::id).toList());
+        assertTrue(mapper.findRefunds(from, to).stream().noneMatch(l -> l.sellerId() == a));
+        assertEquals(java.time.LocalDate.of(2030, 3, 14), mapper.findMissing(from, to).stream()
+                .filter(m -> m.sellerId() == a).findFirst().orElseThrow().date());
+
+        refund(received, 10000, "2030-03-15 09:00:00+09");  // 수령확인 뒤 환불은 환불한 날 뺀다
+        assertEquals(1, mapper.findRefunds(from, to).stream().filter(l -> l.sellerId() == a).count());
     }
 
     @Test

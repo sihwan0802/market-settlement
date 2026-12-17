@@ -526,6 +526,15 @@ export function AdminReconciliation({ token, run, fail, notify }) {
     });
   };
 
+  const reflect = (m) => {
+    if (!window.confirm('PortOne에서 전액 취소된 결제입니다. 남은 상품을 모두 환불 처리하고 발송 전 상품의 재고를 되돌립니다. 반영할까요?')) return;
+    run(async () => {
+      await api(`/api/admin/reconciliation/${m.id}/reflect`, { method: 'POST', token });
+      await load();
+      notify('PG 취소를 DB에 반영했습니다.');
+    });
+  };
+
   return (
     <section>
       <h2>PG 대사</h2>
@@ -541,7 +550,8 @@ export function AdminReconciliation({ token, run, fail, notify }) {
             <td className="num">{won(m.dbAmount)}</td>
             <td className="num">{m.pgAmount === null ? '-' : won(m.pgAmount)}</td>
             <td>{m.resolvedAt ? <>닫힘<div className="note">{m.memo}</div></> : '확인 필요'}</td>
-            <td className="actions">{!m.resolvedAt && <button onClick={() => resolve(m)}>확인 완료</button>}</td>
+            <td className="actions">{!m.resolvedAt && m.type === 'CANCELLED' && <button onClick={() => reflect(m)}>DB에 반영</button>}
+              {!m.resolvedAt && <button onClick={() => resolve(m)}>확인 완료</button>}</td>
           </tr>
         )}
       </Table>

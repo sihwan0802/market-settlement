@@ -63,6 +63,9 @@ public interface OrderMapper {
     @Select("SELECT id, order_id, product_id, quantity, amount, delivery_status, option_id, coupon_share, point_share FROM order_item WHERE id = #{itemId} AND order_id = #{orderId}")
     Optional<OrderItem> findItem(@Param("orderId") long orderId, @Param("itemId") long itemId);
 
+    @Select("SELECT id, order_id, product_id, quantity, amount, delivery_status, option_id, coupon_share, point_share FROM order_item WHERE order_id = #{orderId} ORDER BY id")
+    List<OrderItem> findItemsOf(@Param("orderId") long orderId);
+
     @Select("SELECT product_id FROM order_item WHERE order_id = #{orderId}")
     List<Long> findProductIds(@Param("orderId") long orderId);
 

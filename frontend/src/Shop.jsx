@@ -763,7 +763,7 @@ export function Orders({ token, run, fail, notify }) {
                     {i.refunded && '환불'}
                     {i.returnStatus === 'REQUESTED' && !i.refunded && <button disabled={busy} onClick={() => cancelReturn(o.id, i.id)}>신청취소</button>}
                     {i.deliveryStatus === 'SHIPPED' && <button disabled={busy} onClick={() => receive(o.id, i.id)}>수령확인</button>}
-                    {i.deliveryStatus === 'DELIVERED' && !i.reviewed && <button onClick={() => setReviewing(reviewing === i.id ? null : i.id)}>리뷰쓰기</button>}
+                    {i.deliveryStatus === 'DELIVERED' && !i.reviewed && !i.refunded && <button onClick={() => setReviewing(reviewing === i.id ? null : i.id)}>리뷰쓰기</button>}
                     {i.reviewed && <button disabled={busy} onClick={() => removeReview(o.id, i.id)}>리뷰삭제</button>}
                   </td>
                 </tr>

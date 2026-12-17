@@ -107,7 +107,7 @@ public class ReviewController {
         if (!reviews.owns(memberId, orderId, itemId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "주문 항목이 없습니다");
         }
-        throw new ResponseStatusException(HttpStatus.CONFLICT, "수령확인한 상품만 리뷰를 쓸 수 있습니다");
+        throw new ResponseStatusException(HttpStatus.CONFLICT, "수령확인하고 전부 환불하지 않은 상품만 리뷰를 쓸 수 있습니다");
     }
 
     @DeleteMapping(ITEM)

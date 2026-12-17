@@ -2,6 +2,7 @@ package com.sihwan.market.payment;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Optional;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -39,6 +40,10 @@ public interface ReconciliationMapper {
             + "ON CONFLICT (payment_id, type) WHERE resolved_at IS NULL "
             + "DO UPDATE SET db_amount = EXCLUDED.db_amount, pg_amount = EXCLUDED.pg_amount")
     int record(@Param("paymentId") long paymentId, @Param("type") String type, @Param("db") long db, @Param("pg") Long pg);
+
+    @Select("SELECT p.order_id FROM pg_mismatch m JOIN payment p ON p.id = m.payment_id "
+            + "WHERE m.id = #{id} AND m.type = 'CANCELLED' AND m.resolved_at IS NULL")
+    Optional<Long> findOpenCancelledOrder(@Param("id") long id);
 
     @Update("UPDATE pg_mismatch SET resolved_at = now(), memo = '다시 맞춰 보니 일치' "
             + "WHERE payment_id = #{paymentId} AND resolved_at IS NULL")

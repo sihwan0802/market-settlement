@@ -16,6 +16,10 @@ public interface RefundMapper {
                          @Param("discount") long discount, @Param("reason") String reason, @Param("bySeller") boolean bySeller,
                          @Param("quantity") int quantity);
 
+    // 금액이 1원 이상으로 남을 때만 바꾼다
+    @Update("UPDATE refund SET amount = amount + #{gap} WHERE id = #{id} AND amount + #{gap} > 0")
+    boolean addAmount(@Param("id") long id, @Param("gap") long gap);
+
     record Line(int quantity, boolean bySeller) {}
 
     @Select("SELECT quantity, by_seller FROM refund WHERE id = #{id}")

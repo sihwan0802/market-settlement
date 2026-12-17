@@ -21,12 +21,13 @@ public interface ReviewMapper {
 
     record Summary(double average, long count) {}
 
-    // 본인이 산 항목이고 수령확인까지 끝난 경우에만 한 건이 들어간다
+    // 본인이 산 항목이고 수령확인까지 끝났으며 전부 환불되지는 않은 경우에만 한 건이 들어간다
     @Select("INSERT INTO review (order_item_id, product_id, member_id, rating, content) "
             + "SELECT oi.id, oi.product_id, o.buyer_id, #{rating}, #{content} FROM order_item oi "
             + "JOIN orders o ON o.id = oi.order_id JOIN member m ON m.id = o.buyer_id AND m.withdrawn_at IS NULL "
             + "WHERE oi.id = #{itemId} AND o.id = #{orderId} AND o.buyer_id = #{memberId} "
-            + "AND oi.delivery_status = 'DELIVERED' RETURNING id")
+            + "AND oi.delivery_status = 'DELIVERED' AND oi.quantity > "
+            + "(SELECT COALESCE(sum(rf.quantity), 0) FROM refund rf WHERE rf.order_item_id = oi.id AND rf.status = 'COMPLETED') RETURNING id")
     Long insert(@Param("memberId") long memberId, @Param("orderId") long orderId, @Param("itemId") long itemId,
                @Param("rating") int rating, @Param("content") String content);
 
